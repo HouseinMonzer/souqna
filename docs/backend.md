@@ -88,7 +88,7 @@ npx prisma migrate resolve --applied 00000000000000_baseline
 npx prisma migrate deploy
 ```
 
-Railway must also have `JWT_SECRET`, `SESSION_SECRET` (32+ characters each),
+Render must also have `JWT_SECRET`, `SESSION_SECRET` (32+ characters each),
 `CLIENT_ORIGIN`, `API_URL` and `SMTP_HOST` (+ `SMTP_USER`/`SMTP_PASS`): the
 server refuses to start in production without them.
 
@@ -96,11 +96,15 @@ Then deploy the code. Order matters: the Phase 1 code expects the new tables
 and `DECIMAL` columns.
 
 **From then on**, every deploy runs `npx prisma migrate deploy` before the new
-code starts. On Railway, add it as the pre-deploy command once the baseline is
-in place:
+code starts. On Render (Settings), once the baseline is in place:
 
-```json
-{ "deploy": { "preDeployCommand": "npx prisma migrate deploy" } }
-```
+- **Build Command:** `npm ci && npx prisma migrate deploy`
+  (Pre-Deploy Command is paid-plan only; running it in the build works on every plan.)
+- **Start Command:** `node server/index.js`
+- **Health Check Path:** `/api/ready`
+
+On the free plan the service sleeps after 15 idle minutes: the first request
+then takes up to a minute, and the hourly subscription job only runs while it
+is awake. Use a paid instance for production.
 
 Never run `prisma db push` or `migrate reset` against production.

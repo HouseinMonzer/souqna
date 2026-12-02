@@ -11,7 +11,7 @@ const authUserInclude = {
   vendor: { include: { vendorSummary: true, user: { include: { profile: true } } } },
 }
 
-// The SPA (Vercel) and API (Railway) are on different sites, so the cookie must
+// The SPA (Vercel) and API (Render) are on different sites, so the cookie must
 // be SameSite=None in production. Cross-site writes are blocked by the CORS
 // allow-list instead.
 const cookieOptions = {

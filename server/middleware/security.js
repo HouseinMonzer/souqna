@@ -25,7 +25,7 @@ const limiters = {
 }
 
 function applySecurity(app) {
-  // Railway sits behind one proxy hop; needed for correct req.ip and rate limiting.
+  // Render sits behind one proxy hop; needed for correct req.ip and rate limiting.
   app.set('trust proxy', 1)
   app.disable('x-powered-by')
 
