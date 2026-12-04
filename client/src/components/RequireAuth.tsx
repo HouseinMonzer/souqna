@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
 import type { UserRole } from '../types/database.types'
 
@@ -23,9 +23,10 @@ interface RequireAuthProps {
 export function RequireAuth({ children, requireRole }: RequireAuthProps) {
   const user = useAuthStore(s => s.user)
   const loading = useAuthStore(s => s.loading)
+  const location = useLocation()
 
   if (loading) return <FullPageSpinner label="Loading..." />
-  if (!user) return <Navigate to="/sign-in" replace />
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
 
   if (requireRole && user.profile?.role !== requireRole) return <Navigate to="/" replace />
 

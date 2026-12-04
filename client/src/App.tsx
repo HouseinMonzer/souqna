@@ -27,6 +27,7 @@ const AboutPage = lazy(() => import('./pages/AboutPage'))
 const ContactPage = lazy(() => import('./pages/ContactPage'))
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage'))
 const TermsPage = lazy(() => import('./pages/TermsPage'))
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 
 function MainLayout() {
   return (
@@ -86,12 +87,13 @@ function App() {
             <Route path="/vendors" element={<VendorsPage />} />
             <Route path="/vendors/:slug" element={<VendorProfilePage />} />
             <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
-            <Route path="/subscribe" element={<SubscriptionPage />} />
-            <Route path="/checkout/:vendorId" element={<CheckoutPage />} />
+            <Route path="/subscribe" element={<RequireAuth><SubscriptionPage /></RequireAuth>} />
+            <Route path="/checkout/:vendorId" element={<RequireAuth><CheckoutPage /></RequireAuth>} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/terms" element={<TermsPage />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
       </Suspense>

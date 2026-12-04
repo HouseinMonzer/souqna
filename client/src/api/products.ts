@@ -53,16 +53,6 @@ export const productService = {
     }
   },
 
-  async getPendingApproval() {
-    try {
-      const response = await apiFetch<{ data: Product[] }>('/api/admin/products?status=pending')
-      return response.data
-    } catch (error) {
-      console.warn('Failed to fetch pending products:', error)
-      return []
-    }
-  },
-
   async create(product: ProductInsert) {
     const response = await apiFetch<ProductResponse>('/api/vendor/products', {
       method: 'POST',
@@ -77,14 +67,6 @@ export const productService = {
       body: JSON.stringify(updates),
     })
     return response.data
-  },
-
-  async approve(id: string) {
-    return productService.update(id, { status: 'active', approvalStatus: 'approved' })
-  },
-
-  async reject(id: string) {
-    return productService.update(id, { approvalStatus: 'rejected' })
   },
 
   async delete(id: string) {

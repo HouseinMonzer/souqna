@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import type { AuthUser } from '../types/database.types'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '../store/authStore'
 import { apiFetch } from '../lib/api'
@@ -39,6 +40,8 @@ function LoginPage() {
   const { t, i18n } = useTranslation()
   const isRTL = i18n.language?.startsWith('ar')
   const [searchParams] = useSearchParams()
+  const location = useLocation()
+  const from = (location.state as { from?: string } | null)?.from
   const user = useAuthStore(s => s.user)
   const signIn = useAuthStore(s => s.signIn)
   const [email, setEmail] = useState('')
@@ -52,11 +55,16 @@ function LoginPage() {
   const [resendMsg, setResendMsg] = useState('')
 
   useEffect(() => {
-    if (!user) return
-    if (user.profile?.role === 'admin') navigate('/admin', { replace: true })
-    else if (user.profile?.role === 'vendor') navigate('/dashboard', { replace: true })
+    if (user) goAfterLogin(user)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user])
+
+  function goAfterLogin(u: AuthUser) {
+    if (from && from.startsWith('/') && !from.startsWith('//')) navigate(from, { replace: true })
+    else if (u.profile?.role === 'admin') navigate('/admin', { replace: true })
+    else if (u.profile?.role === 'vendor') navigate('/dashboard', { replace: true })
     else navigate('/', { replace: true })
-  }, [navigate, user])
+  }
 
   const validate = () => {
     if (!email.trim()) return isRTL ? 'البريد الإلكتروني مطلوب.' : 'Email is required.'
@@ -76,9 +84,7 @@ function LoginPage() {
     setResendMsg('')
     try {
       const nextUser = await signIn(email.trim(), password)
-      if (nextUser.profile?.role === 'admin') navigate('/admin', { replace: true })
-      else if (nextUser.profile?.role === 'vendor') navigate('/dashboard', { replace: true })
-      else navigate('/', { replace: true })
+      goAfterLogin(nextUser)
     } catch (err: unknown) {
       const raw = err instanceof Error ? err.message : 'Unable to sign in. Please try again.'
       if (raw.toLowerCase().includes('verify')) {

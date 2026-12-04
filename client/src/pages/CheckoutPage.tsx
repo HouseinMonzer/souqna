@@ -75,11 +75,11 @@ function CheckoutPage() {
           }}>
             {t('cart.startShopping')}
           </button>
-          <button onClick={() => navigate('/dashboard')} style={{
+          <button onClick={() => navigate('/orders')} style={{
             width: '100%', backgroundColor: 'transparent', color: '#7a8a6e', border: '1.5px solid #e0dbd0',
             borderRadius: '10px', padding: '12px', fontSize: '14px', cursor: 'pointer',
           }}>
-            {t('nav.dashboard')}
+            {t('orders.myOrders')}
           </button>
         </div>
       </div>
@@ -88,7 +88,7 @@ function CheckoutPage() {
 
   const handleSubmit = async () => {
     if (!form.name || !form.address || !form.city || !form.phone) {
-      setError(t('common.loading'))
+      setError(t('checkout.fillRequired'))
       return
     }
     setSubmitting(true)

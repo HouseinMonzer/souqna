@@ -12,7 +12,9 @@
     "search": "Search",
     "yes": "Yes",
     "no": "No",
-    "currency": "$"
+    "currency": "$",
+    "previous": "Previous",
+    "loadError": "Something went wrong. Please try again."
   },
   "nav": {
     "home": "Home",
@@ -87,7 +89,11 @@
     "sortPriceAsc": "Price: Low to High",
     "sortPriceDesc": "Price: High to Low",
     "sortPopular": "Popular",
-    "showing": "Showing {{count}} products"
+    "showing": "Showing {{count}} products",
+    "minPrice": "Min $",
+    "maxPrice": "Max $",
+    "pagination": "Pages",
+    "pageOf": "Page {{page}} of {{total}}"
   },
   "product": {
     "inStock": "In stock",
@@ -124,7 +130,8 @@
     "creditCard": "Credit Card",
     "placeOrder": "Place Order",
     "orderConfirmed": "Order Confirmed!",
-    "orderNumber": "Order #"
+    "orderNumber": "Order #",
+    "fillRequired": "Please fill in your name, address, city and phone."
   },
   "auth": {
     "loginTitle": "Welcome Back",
@@ -143,5 +150,12 @@
     "haveAccount": "Already have an account?",
     "signUp": "Sign up",
     "signIn": "Sign in"
+  },
+  "orders": {
+    "myOrders": "My Orders"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "message": "The page you are looking for doesn't exist or was moved."
   }
 }

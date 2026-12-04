@@ -1,11 +1,9 @@
-import { useState, useEffect, useMemo, type SetStateAction } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { fetchVendors, type VendorType } from '../api/vendors'
-import { sampleVendors } from '../data/sampleData'
 import { Skeleton } from '../components/ui'
 
-const categories = ['All', 'Organic', 'Food', 'Electronics', 'Beauty', 'Home']
 
 function VendorCard({ vendor }: { vendor: VendorType }) {
   const navigate = useNavigate()
@@ -87,21 +85,27 @@ function VendorCard({ vendor }: { vendor: VendorType }) {
 function VendorsPage() {
   const { t, i18n } = useTranslation()
   const isRTL = i18n.language?.startsWith('ar')
-  document.title = `${t('nav.vendors')} | SouQna`
   const [activeCategory, setActiveCategory] = useState('All')
   const [search, setSearch] = useState('')
   const [vendors, setVendors] = useState<VendorType[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    fetchVendors().then((data: SetStateAction<VendorType[]>) => {
-      setVendors(data && data.length > 0 ? data : sampleVendors)
-      setLoading(false)
-    }).catch(() => {
-      setVendors(sampleVendors)
-      setLoading(false)
-    })
+    document.title = `${t('nav.vendors')} | SouQna`
+  }, [t])
+
+  useEffect(() => {
+    fetchVendors()
+      .then(data => setVendors(data || []))
+      .catch(() => setVendors([]))
+      .finally(() => setLoading(false))
   }, [])
+
+  // Only show category chips that real vendors use
+  const categories = useMemo(
+    () => ['All', ...Array.from(new Set(vendors.map(v => v.category).filter(Boolean))).sort()],
+    [vendors],
+  )
 
   const filtered = useMemo(() => {
     let result = [...vendors]

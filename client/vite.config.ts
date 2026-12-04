@@ -25,6 +25,10 @@ export default defineConfig({
     chunkSizeWarningLimit: 600,
   },
   server: {
+    // Lets the client call /api/* on its own origin in dev (VITE_API_URL can stay empty)
+    proxy: {
+      '/api': { target: 'http://localhost:4000', changeOrigin: true },
+    },
     warmup: {
       clientFiles: [
         './src/main.tsx',

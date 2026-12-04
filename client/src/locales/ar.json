@@ -12,7 +12,9 @@
     "search": "بحث",
     "yes": "نعم",
     "no": "لا",
-    "currency": "$"
+    "currency": "$",
+    "previous": "السابق",
+    "loadError": "حدث خطأ. حاول مجدداً."
   },
   "nav": {
     "home": "الرئيسية",
@@ -87,7 +89,11 @@
     "sortPriceAsc": "السعر: الأقل أولاً",
     "sortPriceDesc": "السعر: الأعلى أولاً",
     "sortPopular": "الأكثر شعبية",
-    "showing": "عرض {{count}} منتج"
+    "showing": "عرض {{count}} منتج",
+    "minPrice": "الحد الأدنى $",
+    "maxPrice": "الحد الأقصى $",
+    "pagination": "الصفحات",
+    "pageOf": "صفحة {{page}} من {{total}}"
   },
   "product": {
     "inStock": "متوفر",
@@ -124,7 +130,8 @@
     "creditCard": "بطاقة ائتمان",
     "placeOrder": "تأكيد الطلب",
     "orderConfirmed": "تم تأكيد الطلب!",
-    "orderNumber": "طلب رقم #"
+    "orderNumber": "طلب رقم #",
+    "fillRequired": "يرجى إدخال الاسم والعنوان والمدينة ورقم الهاتف."
   },
   "auth": {
     "loginTitle": "أهلاً بعودتك",
@@ -143,5 +150,12 @@
     "haveAccount": "لديك حساب بالفعل؟",
     "signUp": "أنشئ حساباً",
     "signIn": "سجّل دخولك"
+  },
+  "orders": {
+    "myOrders": "طلباتي"
+  },
+  "notFound": {
+    "title": "الصفحة غير موجودة",
+    "message": "الصفحة التي تبحث عنها غير موجودة أو تم نقلها."
   }
 }

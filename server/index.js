@@ -752,16 +752,25 @@ app.get('/api/products/vendor/:vendorId', async (req, res) => {
 })
 
 app.get('/api/products', async (req, res) => {
-  const take = Math.min(Number(req.query.limit) || 12, 100)
+  const take = Math.min(Math.max(Number(req.query.limit) || 12, 1), 100)
   const page = Math.max(Number(req.query.page) || 1, 1)
   const where = {
     status: 'active',
     approvalStatus: 'approved',
-    ...(req.query.category ? { categoryId: String(req.query.category) } : {}),
+    ...(req.query.category ? { OR: [{ categoryId: String(req.query.category) }, { category: { slug: String(req.query.category) } }] } : {}),
+    ...(req.query.vendor ? { vendorId: String(req.query.vendor) } : {}),
     ...(req.query.featured === 'true' ? { featured: true } : {}),
     ...(req.query.minPrice ? { price: { gte: Number(req.query.minPrice) } } : {}),
     ...(req.query.maxPrice ? { price: { lte: Number(req.query.maxPrice) } } : {}),
-    ...(req.query.search ? { name: { contains: String(req.query.search), mode: 'insensitive' } } : {}),
+    vendor: { status: 'active' },
+  }
+  if (req.query.search) {
+    const q = String(req.query.search).slice(0, 100)
+    where.AND = [{ OR: [
+      { name: { contains: q, mode: 'insensitive' } },
+      { shortDescription: { contains: q, mode: 'insensitive' } },
+      { vendor: { storeName: { contains: q, mode: 'insensitive' } } },
+    ] }]
   }
   if (req.query.minPrice && req.query.maxPrice) {
     where.price = { gte: Number(req.query.minPrice), lte: Number(req.query.maxPrice) }
@@ -786,7 +795,7 @@ app.get('/api/products', async (req, res) => {
     }),
     prisma.product.count({ where }),
   ])
-  res.json({ data: products.map(mapProduct), total, page, limit: take })
+  res.json({ data: products.map(mapProduct), total, page, limit: take, totalPages: Math.max(Math.ceil(total / take), 1) })
 })
 
 app.get('/api/products/:slug', async (req, res) => {

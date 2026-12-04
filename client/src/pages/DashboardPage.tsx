@@ -49,6 +49,8 @@ function ImageUploadField({ value, onChange, label, preset = 'cover' }: { value:
         </div>
       ) : (
         <div style={{ border: '2px dashed #c8d8a8', borderRadius: '10px', padding: '20px', textAlign: 'center', backgroundColor: '#f8faf5', cursor: 'pointer' }}
+          onDragOver={e => e.preventDefault()}
+          onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) handleFile(f) }}
           onMouseEnter={e => (e.currentTarget.style.borderColor = '#5C8A2E')}
           onMouseLeave={e => (e.currentTarget.style.borderColor = '#c8d8a8')}
         >
@@ -59,7 +61,7 @@ function ImageUploadField({ value, onChange, label, preset = 'cover' }: { value:
                 Browse File
                 <input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => e.target.files?.[0] && handleFile(e.target.files[0])} />
               </label>
-              <p style={{ fontSize: '11px', color: '#7a8a6e', marginTop: '8px' }}>PNG, JPG, WebP — max 5MB</p>
+              <p style={{ fontSize: '11px', color: '#7a8a6e', marginTop: '8px' }}>PNG, JPG, WebP — max 10MB</p>
             </>
           )}
         </div>
@@ -109,6 +111,8 @@ function ProductImageUpload({ value, onChange }: { value: string; onChange: (url
       ) : (
         <div
           style={{ border: '2px dashed #c8d8a8', borderRadius: '10px', padding: '28px 16px', textAlign: 'center', backgroundColor: '#f8faf5', cursor: 'pointer', transition: 'all 0.2s' }}
+          onDragOver={e => e.preventDefault()}
+          onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) handleFile(f) }}
           onMouseEnter={e => (e.currentTarget.style.borderColor = '#5C8A2E')}
           onMouseLeave={e => (e.currentTarget.style.borderColor = '#c8d8a8')}
         >
@@ -120,7 +124,7 @@ function ProductImageUpload({ value, onChange }: { value: string; onChange: (url
                 Browse File
                 <input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => e.target.files?.[0] && handleFile(e.target.files[0])} />
               </label>
-              <p style={{ fontSize: '11px', color: '#7a8a6e', marginTop: '8px' }}>PNG, JPG, WebP — max 5MB</p>
+              <p style={{ fontSize: '11px', color: '#7a8a6e', marginTop: '8px' }}>PNG, JPG, WebP — max 10MB</p>
             </>
           )}
         </div>
@@ -137,6 +141,13 @@ type VendorDashboard = {
   whatsapp?: string | null; instagram?: string | null; facebook?: string | null
   tiktok?: string | null; youtube?: string | null
   logo_url?: string | null; cover_url?: string | null
+  status?: 'pending' | 'active' | 'suspended' | 'rejected'
+}
+
+const STATUS_BANNERS: Record<string, { bg: string; border: string; color: string; text: string }> = {
+  pending: { bg: '#fff8e1', border: '#f59e0b', color: '#92400e', text: '⏳ Your store is waiting for admin approval. You can set up your store profile now; adding products unlocks once you are approved.' },
+  suspended: { bg: '#fce4ec', border: '#e57373', color: '#c62828', text: '⛔ Your store is suspended. Your products are hidden and you cannot add new ones. Please contact support.' },
+  rejected: { bg: '#fce4ec', border: '#e57373', color: '#c62828', text: '✖ Your store application was rejected. Please contact support for details.' },
 }
 
 function BecomeVendorForm({ onSuccess }: { onSuccess: () => void }) {
@@ -403,6 +414,11 @@ function DashboardPage() {
       </div>
 
       <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '28px 24px' }}>
+        {vendor?.status && STATUS_BANNERS[vendor.status] && (
+          <div role="status" style={{ backgroundColor: STATUS_BANNERS[vendor.status].bg, border: `1.5px solid ${STATUS_BANNERS[vendor.status].border}`, color: STATUS_BANNERS[vendor.status].color, borderRadius: '10px', padding: '14px 16px', marginBottom: '20px', fontSize: '14px', fontWeight: 600 }}>
+            {STATUS_BANNERS[vendor.status].text}
+          </div>
+        )}
         {/* Stats */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', marginBottom: '24px' }}>
           {[
