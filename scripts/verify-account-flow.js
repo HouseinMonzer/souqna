@@ -1,4 +1,4 @@
-// End-to-end check of account features: password reset, profile, password change, reviews, vendor analytics.
+// End-to-end check of account features: password reset, profile, email language, password change, reviews, vendor analytics.
 // Usage: node scripts/verify-account-flow.js
 // Starts its own API on port 4103 and creates throwaway users/products, all deleted at the end.
 require('dotenv').config({ path: '.env.local' })
@@ -19,7 +19,7 @@ const prisma = new PrismaClient()
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-async function request(path, { cookie, ...options } = {}) {
+async function request(path, { cookie, lang, ...options } = {}) {
   const started = Date.now()
   const response = await fetch(`${baseUrl}${path}`, {
     ...options,
@@ -27,6 +27,7 @@ async function request(path, { cookie, ...options } = {}) {
     headers: {
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...(cookie ? { Cookie: cookie } : {}),
+      ...(lang ? { 'X-Lang': lang } : {}),
     },
   })
   const body = await response.json().catch(() => null)
@@ -118,6 +119,17 @@ async function main() {
     expect(profile.status === 200 && profile.body.user.profile.full_name === 'Rana H.' && profile.body.user.customer.city === 'Beirut', 'customer saves name, phone and address', profile.body)
     const me = await request('/api/auth/me', { cookie: buyer })
     expect(me.body.user.customer.address === 'Hamra St' && me.body.user.profile.phone === '+961 70 000 000', 'saved details come back on /api/auth/me')
+
+    // ── Language (emails follow the language the person uses the site in) ──
+    const savedLanguage = async () => (await prisma.profile.findFirst({ where: { user: { email: customerEmail } } })).language
+    await request('/api/auth/me', { cookie: buyer, lang: 'ar' })
+    let language = null
+    for (let i = 0; i < 30 && language !== 'ar'; i += 1) { await wait(500); language = await savedLanguage() } // saved without blocking the reply
+    expect(language === 'ar', 'the site language is saved on the profile', language)
+    const setLang = await request('/api/me/language', { method: 'PUT', cookie: buyer, body: JSON.stringify({ language: 'en' }) })
+    expect(setLang.status === 200 && (await savedLanguage()) === 'en', 'switching the language saves it', setLang.body)
+    const badLang = await request('/api/me/language', { method: 'PUT', cookie: buyer, body: JSON.stringify({ language: 'fr' }) })
+    expect(badLang.status === 400, 'unsupported languages are refused', badLang.status)
 
     // ── Password change ──
     const wrongCurrent = await request('/api/me/password', { method: 'POST', cookie: buyer, body: JSON.stringify({ currentPassword: 'nope', newPassword: 'Another789!' }) })

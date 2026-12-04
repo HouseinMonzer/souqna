@@ -1,3 +1,5 @@
+import i18n from './i18n'
+
 const API_BASE = import.meta.env.VITE_API_URL || ''
 
 // Error thrown for non-2xx responses; keeps the status and the JSON body for callers that need more than the message
@@ -16,6 +18,8 @@ export class ApiError extends Error {
 export async function apiFetch<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
   if (!headers.has('Content-Type') && options.body) headers.set('Content-Type', 'application/json')
+  // Lets the server write emails in the language this person uses the site in
+  if (i18n.language) headers.set('X-Lang', i18n.language.slice(0, 2))
 
   let response: Response
   try {

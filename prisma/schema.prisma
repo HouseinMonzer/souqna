@@ -100,6 +100,7 @@ model Profile {
   avatarUrl String?
   phone     String?
   role      UserRole @default(customer)
+  language  String?  // "en" | "ar": the language emails are sent in
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

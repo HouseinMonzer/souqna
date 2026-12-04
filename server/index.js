@@ -4,7 +4,6 @@ require('dotenv').config()
 const crypto = require('crypto')
 const express = require('express')
 const cors = require('cors')
-const session = require('express-session')
 const passport = require('passport')
 const GoogleStrategy = require('passport-google-oauth20').Strategy
 const FacebookStrategy = require('passport-facebook').Strategy
@@ -26,6 +25,7 @@ const {
   sendSubscriptionStatusEmail,
   sendPasswordResetEmail,
   sendContactMessage,
+  setLanguageResolver,
 } = require('./email')
 
 const app = express()
@@ -33,6 +33,24 @@ const app = express()
 app.set('trust proxy', 1)
 // Neon can take a few seconds per query when it wakes up; Prisma's 5s transaction default is too tight
 const prisma = new PrismaClient({ transactionOptions: { maxWait: 10_000, timeout: 30_000 } })
+
+// ─── Language ────────────────────────────────────────────────────────────────
+// The client sends the language it is showing in an X-Lang header. It is saved on the profile
+// so emails to that person (even ones triggered by someone else) are written in their language.
+const LANGS = ['en', 'ar']
+function reqLang(req) {
+  const value = String(req.get('x-lang') || '').slice(0, 2).toLowerCase()
+  return LANGS.includes(value) ? value : null
+}
+function syncLanguage(req, user) {
+  const lang = reqLang(req)
+  if (!lang || !user?.profile || user.profile.language === lang) return
+  prisma.profile.update({ where: { id: user.profile.id }, data: { language: lang } }).catch(console.error)
+}
+setLanguageResolver(async email => {
+  const user = await prisma.user.findUnique({ where: { email }, select: { profile: { select: { language: true } } } })
+  return user?.profile?.language || null
+})
 const PORT = process.env.PORT || 4000
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN
 const IS_PROD = process.env.NODE_ENV === 'production'
@@ -47,11 +65,6 @@ if (!process.env.JWT_SECRET) {
     process.exit(1)
   }
   console.warn('[security] JWT_SECRET is not set. Using an insecure development fallback. DO NOT USE IN PROD.')
-}
-
-if (!process.env.SESSION_SECRET && IS_PROD) {
-  console.error('FATAL: SESSION_SECRET is not set in production. Refusing to start.')
-  process.exit(1)
 }
 
 const authUserInclude = {
@@ -197,22 +210,27 @@ app.use(async (req, res, next) => {
   res.status(503).json({ message: 'SouQna is under maintenance. Please check back soon.', maintenance: true })
 })
 
-// ─── Session (only used during OAuth dance — not for API auth) ────────────────
-app.use(session({
-  secret: process.env.SESSION_SECRET || (IS_PROD ? null : 'souqna-session-fallback'),
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    httpOnly: true,
-    secure: IS_PROD,
-    sameSite: IS_PROD ? 'none' : 'lax',
-    maxAge: 10 * 60 * 1000,
+// ─── OAuth state (no server sessions) ────────────────────────────────────────
+// The OAuth "state" value is kept in a short-lived httpOnly cookie and checked on the callback,
+// so a sign-in can only finish in the browser that started it (stops login CSRF).
+// After the callback the normal JWT cookie takes over; nothing is stored on the server.
+const OAUTH_STATE_COOKIE = 'souqna_oauth_state'
+const oauthStateCookie = { httpOnly: true, secure: IS_PROD, sameSite: 'lax', path: '/api/auth' }
+const oauthStateStore = {
+  store(req, _meta, cb) {
+    const state = crypto.randomBytes(24).toString('hex')
+    req.res.cookie(OAUTH_STATE_COOKIE, state, { ...oauthStateCookie, maxAge: 10 * 60 * 1000 })
+    cb(null, state)
   },
-}))
+  verify(req, provided, cb) {
+    const expected = req.cookies?.[OAUTH_STATE_COOKIE]
+    req.res.clearCookie(OAUTH_STATE_COOKIE, oauthStateCookie)
+    const ok = typeof provided === 'string' && typeof expected === 'string' && provided.length === expected.length
+      && crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected))
+    cb(null, ok, ok ? undefined : { message: 'Sign-in expired. Please try again.' })
+  },
+}
 app.use(passport.initialize())
-app.use(passport.session())
-passport.serializeUser((u, done) => done(null, u))
-passport.deserializeUser((u, done) => done(null, u))
 
 const API_BASE = process.env.API_URL || `http://localhost:${process.env.PORT || 4000}`
 const FRONTEND = CLIENT_ORIGIN || 'http://localhost:5173'
@@ -263,6 +281,7 @@ if (process.env.GOOGLE_CLIENT_ID) {
     clientID: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
     callbackURL: `${API_BASE}/api/auth/google/callback`,
+    store: oauthStateStore,
   }, async (_at, _rt, profile, done) => {
     try {
       const email = profile.emails?.[0]?.value
@@ -285,6 +304,7 @@ if (process.env.FACEBOOK_APP_ID) {
     clientSecret: process.env.FACEBOOK_APP_SECRET,
     callbackURL: `${API_BASE}/api/auth/facebook/callback`,
     profileFields: ['id', 'displayName', 'emails', 'photos'],
+    store: oauthStateStore,
   }, async (_at, _rt, profile, done) => {
     try {
       const email = profile.emails?.[0]?.value || null
@@ -305,14 +325,13 @@ app.get('/api/auth/google', (req, res, next) => {
   if (!process.env.GOOGLE_CLIENT_ID) {
     return res.redirect(`${FRONTEND}/login?error=google_not_configured`)
   }
-  passport.authenticate('google', { scope: ['profile', 'email'], session: true })(req, res, next)
+  passport.authenticate('google', { scope: ['profile', 'email'], session: false })(req, res, next)
 })
 
 app.get('/api/auth/google/callback', (req, res, next) => {
-  passport.authenticate('google', { session: true, failureRedirect: `${FRONTEND}/login?error=google` }, (err, user) => {
+  passport.authenticate('google', { session: false, failureRedirect: `${FRONTEND}/login?error=google` }, (err, user) => {
     if (err || !user) return res.redirect(`${FRONTEND}/login?error=google`)
     setAuthCookie(res, user)
-    req.logout(() => {})
     res.redirect(`${FRONTEND}/auth/callback`)
   })(req, res, next)
 })
@@ -322,14 +341,13 @@ app.get('/api/auth/facebook', (req, res, next) => {
   if (!process.env.FACEBOOK_APP_ID) {
     return res.redirect(`${FRONTEND}/login?error=facebook_not_configured`)
   }
-  passport.authenticate('facebook', { scope: ['email'], session: true })(req, res, next)
+  passport.authenticate('facebook', { scope: ['email'], session: false })(req, res, next)
 })
 
 app.get('/api/auth/facebook/callback', (req, res, next) => {
-  passport.authenticate('facebook', { session: true, failureRedirect: `${FRONTEND}/login?error=facebook` }, (err, user) => {
+  passport.authenticate('facebook', { session: false, failureRedirect: `${FRONTEND}/login?error=facebook` }, (err, user) => {
     if (err || !user) return res.redirect(`${FRONTEND}/login?error=facebook`)
     setAuthCookie(res, user)
-    req.logout(() => {})
     res.redirect(`${FRONTEND}/auth/callback`)
   })(req, res, next)
 })
@@ -1016,11 +1034,11 @@ app.post('/api/auth/register', authLimiter, wrap(async (req, res) => {
         isVerified: false,
         emailVerificationToken: verificationToken,
         emailVerificationExpiry: verificationExpiry,
-        profile: { create: { fullName: input.name, role: 'customer' } },
+        profile: { create: { fullName: input.name, role: 'customer', language: reqLang(req) } },
         customer: { create: {} },
       },
     })
-    sendVerificationEmail(input.email, input.name, verificationToken).catch(console.error)
+    sendVerificationEmail(input.email, input.name, verificationToken, reqLang(req)).catch(console.error)
     res.status(201).json({
       message: 'Account created! Please check your email to verify your account.',
       email: input.email,
@@ -1055,13 +1073,25 @@ app.post('/api/auth/login', authLimiter, wrap(async (req, res) => {
   }
 
   setAuthCookie(res, user)
+  syncLanguage(req, user)
   res.json({ user: mapAuthUser(user) })
 }))
 
 app.get('/api/auth/me', authRequired, wrap(async (req, res) => {
   const user = await getAuthedUser(req, res)
   if (!user) return
+  syncLanguage(req, user)
   res.json({ user: mapAuthUser(user) })
+}))
+
+// Called when a signed-in user switches the site language
+app.put('/api/me/language', authRequired, wrap(async (req, res) => {
+  const user = await getAuthedUser(req, res)
+  if (!user) return
+  const lang = LANGS.includes(req.body?.language) ? req.body.language : null
+  if (!lang) return res.status(400).json({ message: 'Language must be "en" or "ar".' })
+  await prisma.profile.update({ where: { userId: user.id }, data: { language: lang } })
+  res.json({ language: lang })
 }))
 
 app.post('/api/auth/logout', (req, res) => {
@@ -1116,7 +1146,7 @@ app.post('/api/auth/forgot-password', authLimiter, wrap(async (req, res) => {
     where: { id: user.id },
     data: { passwordResetToken: hashToken(token), passwordResetExpiry: new Date(Date.now() + RESET_TTL_MS) },
   })
-  sendPasswordResetEmail(user.email, user.profile?.fullName, token).catch(console.error)
+  sendPasswordResetEmail(user.email, user.profile?.fullName, token, reqLang(req)).catch(console.error)
   res.json(reply)
 }))
 
@@ -1160,7 +1190,7 @@ app.post('/api/auth/resend-verification', authLimiter, wrap(async (req, res) => 
     where: { id: user.id },
     data: { emailVerificationToken: token, emailVerificationExpiry: new Date(Date.now() + 24 * 60 * 60 * 1000) },
   })
-  sendVerificationEmail(input.email, user.profile?.fullName || '', token).catch(console.error)
+  sendVerificationEmail(input.email, user.profile?.fullName || '', token, reqLang(req)).catch(console.error)
 
   res.json({ message: 'Verification email sent. Please check your inbox.' })
 }))
@@ -1487,7 +1517,7 @@ app.post('/api/orders', orderLimiter, authRequired, async (req, res) => {
         shippingName: order.shippingName,
         shippingAddress: order.shippingAddress,
         shippingCity: order.shippingCity,
-      }).catch(console.error)
+      }, reqLang(req)).catch(console.error)
 
       // 2. New order alert to each vendor (grouped by vendor)
       const byVendor = {}
@@ -2645,8 +2675,13 @@ process.on('unhandledRejection', (reason) => {
   console.error('Unhandled rejection:', reason)
 })
 
-app.listen(PORT, () => {
-  console.log(`Souqna API listening on port ${PORT}`)
-  expireSubscriptions()
-  setInterval(expireSubscriptions, 6 * 60 * 60 * 1000).unref()
-})
+// Start listening only when run directly (`node server/index.js`); tests import the app instead.
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Souqna API listening on port ${PORT}`)
+    expireSubscriptions()
+    setInterval(expireSubscriptions, 6 * 60 * 60 * 1000).unref()
+  })
+}
+
+module.exports = { app, prisma }

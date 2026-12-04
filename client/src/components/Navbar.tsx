@@ -5,6 +5,7 @@ import { useCartStore } from '../store/cartStore'
 import { useAuthStore } from '../store/authStore'
 import { useIsMobile } from '../hooks/useMediaQuery'
 import { toggleLanguage } from '../lib/i18n'
+import { apiFetch } from '../lib/api'
 
 function Navbar() {
   const location = useLocation()
@@ -45,7 +46,11 @@ function Navbar() {
 
   const langBtn = (
     <button
-      onClick={toggleLanguage}
+      onClick={() => {
+        const language = toggleLanguage()
+        // Remember the choice so emails arrive in this language too
+        if (user) apiFetch('/api/me/language', { method: 'PUT', body: JSON.stringify({ language }) }).catch(() => {})
+      }}
       aria-label={t('nav.toggleLanguage')}
       style={{
         background: 'rgba(255,255,255,0.08)',
