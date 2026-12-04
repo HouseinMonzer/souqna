@@ -1,6 +1,17 @@
 const nodemailer = require('nodemailer')
 
-const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173'
+const CLIENT_URL = process.env.CLIENT_URL
+  || (process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',')[0].trim() : 'http://localhost:5173')
+
+// Escape user-provided text before putting it into email HTML
+function esc(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
 const EMAIL_FROM = process.env.EMAIL_FROM || '"SouQna" <noreply@souqna.com>'
 
 let _transporter = null
@@ -87,12 +98,12 @@ function divider() {
 // ─── Template: Email verification ─────────────────────────────────────────────
 
 function sendVerificationEmail(to, name, token) {
-  const link = `${CLIENT_URL}/verify-email?token=${token}`
+  const link = `${CLIENT_URL}/verify-email?token=${encodeURIComponent(token)}`
   const firstName = (name || '').split(' ')[0] || 'there'
 
   const body = `
     <h2 style="margin:0 0 8px;color:#1A2E0E;font-family:Georgia,serif;">Verify your email address</h2>
-    <p style="margin:0 0 20px;color:#4a5a3e;font-size:15px;">Hi ${firstName},</p>
+    <p style="margin:0 0 20px;color:#4a5a3e;font-size:15px;">Hi ${esc(firstName)},</p>
     <p style="margin:0 0 20px;color:#4a5a3e;font-size:15px;">
       Thanks for joining SouQna! Click the button below to verify your email address and activate your account.
     </p>
@@ -110,7 +121,7 @@ function sendVerificationEmail(to, name, token) {
 function sendOrderConfirmation(to, { orderNumber, items, subtotal, shippingCost, total, shippingName, shippingAddress, shippingCity }) {
   const itemRows = items.map(i => `
     <tr>
-      <td style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:14px;color:#1A2E0E;">${i.productName} ${i.variantInfo ? `<span style="color:#888;">(${i.variantInfo})</span>` : ''}</td>
+      <td style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:14px;color:#1A2E0E;">${esc(i.productName)} ${i.variantInfo ? `<span style="color:#888;">(${esc(i.variantInfo)})</span>` : ''}</td>
       <td style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:14px;color:#888;text-align:center;">x${i.quantity}</td>
       <td style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:14px;color:#1A2E0E;text-align:right;">$${(i.unitPrice * i.quantity).toFixed(2)}</td>
     </tr>
@@ -122,7 +133,7 @@ function sendOrderConfirmation(to, { orderNumber, items, subtotal, shippingCost,
 
     <div style="background:#f7faf3;border:1px solid #d4e8b0;border-radius:8px;padding:16px 20px;margin-bottom:24px;">
       <p style="margin:0;font-size:13px;color:#5C8A2E;font-weight:700;letter-spacing:0.5px;">ORDER NUMBER</p>
-      <p style="margin:4px 0 0;font-size:22px;font-weight:700;color:#1A2E0E;font-family:Georgia,serif;">${orderNumber}</p>
+      <p style="margin:4px 0 0;font-size:22px;font-weight:700;color:#1A2E0E;font-family:Georgia,serif;">${esc(orderNumber)}</p>
     </div>
 
     <h3 style="margin:0 0 12px;color:#1A2E0E;font-size:15px;">Items ordered</h3>
@@ -146,13 +157,13 @@ function sendOrderConfirmation(to, { orderNumber, items, subtotal, shippingCost,
 
     <h3 style="margin:0 0 10px;color:#1A2E0E;font-size:15px;">Delivery address</h3>
     <p style="margin:0;font-size:14px;color:#4a5a3e;line-height:1.7;">
-      ${shippingName}<br>
-      ${shippingAddress || ''}<br>
-      ${shippingCity || ''}
+      ${esc(shippingName)}<br>
+      ${esc(shippingAddress)}<br>
+      ${esc(shippingCity)}
     </p>
 
     ${divider()}
-    <p style="margin:0;text-align:center;">${btn(`${CLIENT_URL}/dashboard`, 'View Your Orders')}</p>
+    <p style="margin:0;text-align:center;">${btn(`${CLIENT_URL}/orders`, 'View Your Orders')}</p>
   `
   return send(to, `Order confirmed — ${orderNumber}`, layout('Order Confirmed', body))
 }
@@ -162,7 +173,7 @@ function sendOrderConfirmation(to, { orderNumber, items, subtotal, shippingCost,
 function sendVendorNewOrderAlert(to, { storeName, orderNumber, buyerFirstName, items, total, shippingAddress, shippingCity, dashboardUrl }) {
   const itemRows = items.map(i => `
     <tr>
-      <td style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:14px;color:#1A2E0E;">${i.productName}</td>
+      <td style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:14px;color:#1A2E0E;">${esc(i.productName)}</td>
       <td style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:14px;color:#888;text-align:center;">x${i.quantity}</td>
       <td style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:14px;color:#1A2E0E;text-align:right;">$${(i.unitPrice * i.quantity).toFixed(2)}</td>
     </tr>
@@ -170,12 +181,12 @@ function sendVendorNewOrderAlert(to, { storeName, orderNumber, buyerFirstName, i
 
   const body = `
     <h2 style="margin:0 0 8px;color:#1A2E0E;font-family:Georgia,serif;">New order received!</h2>
-    <p style="margin:0 0 20px;color:#4a5a3e;font-size:15px;">Hi <strong>${storeName}</strong>, you have a new order waiting for your approval.</p>
+    <p style="margin:0 0 20px;color:#4a5a3e;font-size:15px;">Hi <strong>${esc(storeName)}</strong>, you have a new order waiting for your approval.</p>
 
     <div style="background:#f7faf3;border:1px solid #d4e8b0;border-radius:8px;padding:16px 20px;margin-bottom:24px;">
       <p style="margin:0;font-size:13px;color:#5C8A2E;font-weight:700;">ORDER NUMBER</p>
-      <p style="margin:4px 0 0;font-size:22px;font-weight:700;color:#1A2E0E;font-family:Georgia,serif;">${orderNumber}</p>
-      <p style="margin:6px 0 0;font-size:13px;color:#888;">Buyer: <strong>${buyerFirstName}</strong></p>
+      <p style="margin:4px 0 0;font-size:22px;font-weight:700;color:#1A2E0E;font-family:Georgia,serif;">${esc(orderNumber)}</p>
+      <p style="margin:6px 0 0;font-size:13px;color:#888;">Buyer: <strong>${esc(buyerFirstName)}</strong></p>
     </div>
 
     <h3 style="margin:0 0 12px;color:#1A2E0E;font-size:15px;">Items to fulfill</h3>
@@ -189,7 +200,7 @@ function sendVendorNewOrderAlert(to, { storeName, orderNumber, buyerFirstName, i
 
     ${divider()}
 
-    <p style="margin:0 0 8px;font-size:14px;color:#4a5a3e;"><strong>Deliver to:</strong> ${shippingAddress || ''}, ${shippingCity || ''}</p>
+    <p style="margin:0 0 8px;font-size:14px;color:#4a5a3e;"><strong>Deliver to:</strong> ${esc(shippingAddress)}, ${esc(shippingCity)}</p>
 
     ${divider()}
     <p style="margin:0 0 16px;font-size:15px;color:#4a5a3e;">Please review and approve or reject this order from your vendor dashboard.</p>
@@ -207,32 +218,37 @@ function sendOrderStatusUpdate(to, { orderNumber, storeName, newStatus, items, t
     shipped:    'has shipped your order',
     delivered:  'marked your order as delivered',
     cancelled:  'cancelled your order',
-  }[newStatus] || `updated your order status to ${newStatus}`
+  }[newStatus] || `updated your order status to ${esc(newStatus)}`
 
-  const itemList = items.map(i => `<li style="margin-bottom:4px;font-size:14px;color:#4a5a3e;">${i.productName} × ${i.quantity}</li>`).join('')
+  const itemList = items.map(i => `<li style="margin-bottom:4px;font-size:14px;color:#4a5a3e;">${esc(i.productName)} × ${i.quantity}</li>`).join('')
 
   const body = `
     <h2 style="margin:0 0 8px;color:#1A2E0E;font-family:Georgia,serif;">Order update</h2>
     <p style="margin:0 0 20px;color:#4a5a3e;font-size:15px;">
-      <strong>${storeName}</strong> ${statusLabel}.
+      <strong>${esc(storeName)}</strong> ${statusLabel}.
     </p>
 
     <div style="background:#f7faf3;border:1px solid #d4e8b0;border-radius:8px;padding:16px 20px;margin-bottom:24px;">
       <p style="margin:0;font-size:13px;color:#5C8A2E;font-weight:700;">ORDER</p>
-      <p style="margin:4px 0 0;font-size:18px;font-weight:700;color:#1A2E0E;font-family:Georgia,serif;">${orderNumber}</p>
+      <p style="margin:4px 0 0;font-size:18px;font-weight:700;color:#1A2E0E;font-family:Georgia,serif;">${esc(orderNumber)}</p>
     </div>
 
     <ul style="margin:0 0 20px;padding-left:20px;">${itemList}</ul>
 
-    ${trackingNumber ? `<p style="margin:0 0 20px;font-size:14px;color:#4a5a3e;"><strong>Tracking #:</strong> ${trackingNumber}</p>` : ''}
+    ${trackingNumber ? `<p style="margin:0 0 20px;font-size:14px;color:#4a5a3e;"><strong>Tracking #:</strong> ${esc(trackingNumber)}</p>` : ''}
 
     ${divider()}
-    <p style="text-align:center;">${btn(`${CLIENT_URL}/dashboard`, 'Track Your Order')}</p>
+    <p style="text-align:center;">${btn(`${CLIENT_URL}/orders`, 'Track Your Order')}</p>
   `
   return send(to, `Order update — ${orderNumber}`, layout('Order Update', body))
 }
 
 module.exports = {
+  CLIENT_URL,
+  esc,
+  send,
+  layout,
+  btn,
   sendVerificationEmail,
   sendOrderConfirmation,
   sendVendorNewOrderAlert,

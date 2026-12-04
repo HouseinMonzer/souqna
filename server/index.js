@@ -25,6 +25,8 @@ const {
 } = require('./email')
 
 const app = express()
+// Railway / Vercel sit behind a proxy: needed for correct client IPs (rate limits) and secure cookies
+app.set('trust proxy', 1)
 const prisma = new PrismaClient()
 const PORT = process.env.PORT || 4000
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN
@@ -68,12 +70,19 @@ function sanitizeText(input) {
 // UploadThing — reads UPLOADTHING_TOKEN from env automatically
 const utapi = process.env.UPLOADTHING_TOKEN ? new UTApi() : null
 
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+
 // Upload a base64 data URL (data:image/jpeg;base64,...) to UploadThing.
 async function uploadDataUrl(dataUrl, namePrefix = 'upload') {
   if (!utapi) throw new Error('Image uploads not configured. Set UPLOADTHING_TOKEN in .env.local')
   const match = /^data:([^;]+);base64,(.+)$/.exec(String(dataUrl))
   if (!match) throw new Error('Invalid image data — expected a base64 data URL')
   const [, mime, base64] = match
+  if (!ALLOWED_IMAGE_TYPES.has(mime)) {
+    const err = new Error('Only JPEG, PNG, WebP or GIF images are allowed')
+    err.status = 400
+    throw err
+  }
   const buffer = Buffer.from(base64, 'base64')
   const ext = (mime.split('/')[1] || 'bin').split('+')[0]
   const file = new UTFile([buffer], `${namePrefix}-${Date.now()}.${ext}`, { type: mime })
@@ -301,6 +310,18 @@ function slugify(value) {
     .replace(/^-+|-+$/g, '')
 }
 
+// Validates an optional enum query param. Returns undefined (absent), the value, or false (already replied 400).
+function queryEnum(req, res, allowed, name = 'status') {
+  const raw = req.query[name]
+  if (raw == null || raw === '' || String(raw).toLowerCase() === 'all') return undefined
+  const value = String(raw).toLowerCase()
+  if (!allowed.includes(value)) {
+    res.status(400).json({ message: `Invalid ${name}. Allowed: ${allowed.join(', ')}` })
+    return false
+  }
+  return value
+}
+
 function parseBody(schema, req, res) {
   const parsed = schema.safeParse(req.body)
   if (!parsed.success) {
@@ -346,6 +367,18 @@ async function getAuthedUser(req, res) {
     return null
   }
   return user
+}
+
+// Reads the auth cookie if present; never sends a 401
+async function getOptionalUser(req) {
+  const token = req.cookies?.[AUTH_COOKIE]
+  if (!token) return null
+  try {
+    const { userId } = jwt.verify(token, JWT_SECRET)
+    return prisma.user.findUnique({ where: { id: userId }, include: authUserInclude })
+  } catch {
+    return null
+  }
 }
 
 async function requireAdmin(req, res, next) {
@@ -637,8 +670,13 @@ app.get('/api/health', (_req, res) => {
 app.post('/api/upload', uploadLimiter, authRequired, async (req, res) => {
   const { imageData, folder } = req.body
   if (!imageData) return res.status(400).json({ message: 'No image data provided' })
+  const user = await getAuthedUser(req, res)
+  if (!user) return
+  if (!user.vendor && user.profile?.role !== 'admin') {
+    return res.status(403).json({ message: 'Only vendors can upload images.' })
+  }
   if (!utapi) return res.status(503).json({ message: 'Image uploads not configured. Set UPLOADTHING_TOKEN in .env.local' })
-  const namePrefix = (folder || 'product').replace(/[^a-z0-9]+/gi, '-').toLowerCase()
+  const namePrefix = String(folder || 'product').slice(0, 40).replace(/[^a-z0-9]+/gi, '-').toLowerCase()
   const { url, key } = await uploadDataUrl(imageData, namePrefix)
   res.json({ url, publicId: key })
 })
@@ -756,6 +794,18 @@ app.get('/api/products/:slug', async (req, res) => {
     where: { slug: req.params.slug },
     include: { productImages: true, productVariants: true, vendor: true, category: true },
   })
+  const isPublic = product
+    && product.status === 'active'
+    && product.approvalStatus === 'approved'
+    && product.vendor?.status === 'active'
+  if (!isPublic) {
+    // Owners and admins can still preview hidden products
+    const viewer = await getOptionalUser(req)
+    const canPreview = product && viewer
+      && (viewer.profile?.role === 'admin' || viewer.vendor?.id === product.vendorId)
+      && product.status !== 'deleted'
+    if (!canPreview) return res.status(404).json({ data: null, message: 'Product not found' })
+  }
   res.json({ data: mapProduct(product) })
 })
 
@@ -814,13 +864,11 @@ app.post('/api/auth/login', authLimiter, wrap(async (req, res) => {
   if (!input) return
 
   const user = await prisma.user.findUnique({ where: { email: input.email }, include: authUserInclude })
-  if (!user || !user.passwordHash) {
-    return res.status(401).json({ message: 'No account found for this email address.' })
-  }
-
-  const passwordValid = await bcrypt.compare(input.password, user.passwordHash)
-  if (!passwordValid) {
-    return res.status(401).json({ message: 'The password you entered is incorrect.' })
+  const passwordValid = user?.passwordHash
+    ? await bcrypt.compare(input.password, user.passwordHash)
+    : false
+  if (!user || !passwordValid) {
+    return res.status(401).json({ message: 'Incorrect email or password.' })
   }
 
   if (!user.isVerified) {
@@ -916,12 +964,12 @@ const productInputSchema = z.object({
 })
 
 const vendorSetupSchema = z.object({
-  storeName: z.string().min(2).max(100),
-  description: z.string().optional().nullable(),
-  category: z.string().optional().nullable(),
-  location: z.string().optional().nullable(),
-  phone: z.string().optional().nullable(),
-  website: z.string().url().optional().nullable().or(z.literal('')),
+  storeName: z.string().trim().min(2).max(100),
+  description: z.string().max(2000).optional().nullable(),
+  category: z.string().max(100).optional().nullable(),
+  location: z.string().max(200).optional().nullable(),
+  phone: z.string().max(50).optional().nullable(),
+  website: z.string().url().max(300).optional().nullable().or(z.literal('')),
 })
 
 app.post('/api/vendor/setup', authRequired, async (req, res) => {
@@ -939,13 +987,13 @@ app.post('/api/vendor/setup', authRequired, async (req, res) => {
   const vendor = await prisma.vendor.create({
     data: {
       userId: user.id,
-      storeName: input.storeName,
-      businessName: input.storeName,
+      storeName: sanitizeText(input.storeName),
+      businessName: sanitizeText(input.storeName),
       slug,
-      description: input.description || null,
-      category: input.category || null,
-      location: input.location || null,
-      phone: input.phone || null,
+      description: input.description ? sanitizeText(input.description) : null,
+      category: input.category ? sanitizeText(input.category) : null,
+      location: input.location ? sanitizeText(input.location) : null,
+      phone: input.phone ? sanitizeText(input.phone) : null,
       website: input.website || null,
       status: autoApprove ? 'active' : 'pending',
       verified: false,
@@ -1190,12 +1238,12 @@ app.post('/api/orders', orderLimiter, authRequired, async (req, res) => {
           tax,
           shippingCost,
           total,
-          shippingName: input.shippingInfo.shipping_name,
-          shippingAddress: input.shippingInfo.shipping_address,
-          shippingCity: input.shippingInfo.shipping_city,
-          shippingPhone: input.shippingInfo.shipping_phone,
+          shippingName: sanitizeText(input.shippingInfo.shipping_name),
+          shippingAddress: sanitizeText(input.shippingInfo.shipping_address),
+          shippingCity: sanitizeText(input.shippingInfo.shipping_city),
+          shippingPhone: sanitizeText(input.shippingInfo.shipping_phone),
           paymentMethod: input.shippingInfo.payment_method,
-          customerNote: input.shippingInfo.customer_note || null,
+          customerNote: input.shippingInfo.customer_note ? sanitizeText(input.shippingInfo.customer_note) : null,
           orderItems: { create: orderItemsData },
         },
         include: { orderItems: { include: { vendor: { include: { user: true } } } } },
@@ -1398,7 +1446,8 @@ app.get('/api/admin/analytics', authRequired, requireAdmin, async (_req, res) =>
 
 app.get('/api/admin/vendors', authRequired, requireAdmin, async (req, res) => {
   const search = req.query.search ? String(req.query.search) : undefined
-  const status = req.query.status ? String(req.query.status).toLowerCase() : undefined
+  const status = queryEnum(req, res, ['pending', 'active', 'suspended', 'rejected'])
+  if (status === false) return
   const page = Math.max(Number(req.query.page) || 1, 1)
   const limit = Math.min(Number(req.query.limit) || 20, 100)
   const skip = (page - 1) * limit
@@ -1478,22 +1527,22 @@ app.patch('/api/admin/vendors/:id/status', authRequired, requireAdmin, async (re
 
 app.put('/api/admin/vendors/:id', authRequired, requireAdmin, async (req, res) => {
   const input = parseBody(z.object({
-    store_name: z.string().optional(),
-    business_name: z.string().nullable().optional(),
-    description: z.string().nullable().optional(),
-    mission: z.string().nullable().optional(),
-    location: z.string().nullable().optional(),
+    store_name: z.string().trim().min(2).max(100).optional(),
+    business_name: z.string().max(100).nullable().optional(),
+    description: z.string().max(2000).nullable().optional(),
+    mission: z.string().max(1000).nullable().optional(),
+    location: z.string().max(200).nullable().optional(),
     status: z.enum(['pending', 'active', 'suspended', 'rejected']).optional(),
   }), req, res)
   if (!input) return
   const vendor = await prisma.vendor.update({
     where: { id: req.params.id },
     data: {
-      ...(input.store_name ? { storeName: input.store_name } : {}),
-      ...(input.business_name !== undefined ? { businessName: input.business_name } : {}),
-      ...(input.description !== undefined ? { description: input.description } : {}),
-      ...(input.mission !== undefined ? { mission: input.mission } : {}),
-      ...(input.location !== undefined ? { location: input.location } : {}),
+      ...(input.store_name ? { storeName: sanitizeText(input.store_name) } : {}),
+      ...(input.business_name !== undefined ? { businessName: input.business_name ? sanitizeText(input.business_name) : null } : {}),
+      ...(input.description !== undefined ? { description: input.description ? sanitizeText(input.description) : null } : {}),
+      ...(input.mission !== undefined ? { mission: input.mission ? sanitizeText(input.mission) : null } : {}),
+      ...(input.location !== undefined ? { location: input.location ? sanitizeText(input.location) : null } : {}),
       ...(input.status ? { status: input.status } : {}),
     },
     include: { vendorSummary: true, user: { include: { profile: true } } },
@@ -1502,7 +1551,8 @@ app.put('/api/admin/vendors/:id', authRequired, requireAdmin, async (req, res) =
 })
 
 app.get('/api/admin/products', authRequired, requireAdmin, async (req, res) => {
-  const status = req.query.status ? String(req.query.status).toLowerCase() : undefined
+  const status = queryEnum(req, res, ['active', 'draft', 'inactive', 'deleted', 'suspended'])
+  if (status === false) return
   const search = req.query.search ? String(req.query.search) : undefined
   const page = Math.max(Number(req.query.page) || 1, 1)
   const limit = Math.min(Number(req.query.limit) || 20, 100)
@@ -1574,7 +1624,8 @@ app.patch('/api/admin/products/:id/status', authRequired, requireAdmin, async (r
 })
 
 app.get('/api/admin/orders', authRequired, requireAdmin, async (req, res) => {
-  const status = req.query.status ? String(req.query.status).toLowerCase() : undefined
+  const status = queryEnum(req, res, ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'refunded'])
+  if (status === false) return
   const search = req.query.search ? String(req.query.search) : undefined
   const page = Math.max(Number(req.query.page) || 1, 1)
   const limit = Math.min(Number(req.query.limit) || 20, 100)
@@ -1634,7 +1685,8 @@ app.patch('/api/admin/orders/:id/status', authRequired, requireAdmin, async (req
 
 app.get('/api/admin/users', authRequired, requireAdmin, async (req, res) => {
   const search = req.query.search ? String(req.query.search) : undefined
-  const role = req.query.role ? String(req.query.role) : undefined
+  const role = queryEnum(req, res, ['admin', 'vendor', 'customer'], 'role')
+  if (role === false) return
   const page = Math.max(Number(req.query.page) || 1, 1)
   const limit = Math.min(Number(req.query.limit) || 20, 100)
   const skip = (page - 1) * limit
@@ -1753,7 +1805,8 @@ app.patch('/api/admin/settings', authRequired, requireAdmin, async (req, res) =>
 
 // ─── ADMIN: Subscriptions ───────────────────────────────────────────────────
 app.get('/api/admin/subscriptions', authRequired, requireAdmin, async (req, res) => {
-  const status = req.query.status ? String(req.query.status) : undefined
+  const status = queryEnum(req, res, ['pending_payment', 'active', 'expired', 'cancelled'])
+  if (status === false) return
   const subs = await prisma.vendorSubscription.findMany({
     where: status ? { status } : undefined,
     include: { vendor: { select: { storeName: true, slug: true, logoUrl: true } } },
@@ -1836,18 +1889,18 @@ app.get('/api/subscriptions/my', authRequired, async (req, res) => {
 
 // ─── VENDOR: Profile Update ─────────────────────────────────────────────────
 const vendorProfileSchema = z.object({
-  storeName: z.string().min(2).max(100).optional(),
-  description: z.string().nullable().optional(),
-  mission: z.string().nullable().optional(),
-  location: z.string().nullable().optional(),
-  address: z.string().nullable().optional(),
-  phone: z.string().nullable().optional(),
-  website: z.string().url().nullable().optional().or(z.literal('')),
-  whatsapp: z.string().nullable().optional(),
-  instagram: z.string().nullable().optional(),
-  facebook: z.string().nullable().optional(),
-  tiktok: z.string().nullable().optional(),
-  youtube: z.string().nullable().optional(),
+  storeName: z.string().trim().min(2).max(100).optional(),
+  description: z.string().max(2000).nullable().optional(),
+  mission: z.string().max(1000).nullable().optional(),
+  location: z.string().max(200).nullable().optional(),
+  address: z.string().max(300).nullable().optional(),
+  phone: z.string().max(50).nullable().optional(),
+  website: z.string().url().max(300).nullable().optional().or(z.literal('')),
+  whatsapp: z.string().max(50).nullable().optional(),
+  instagram: z.string().max(300).nullable().optional(),
+  facebook: z.string().max(300).nullable().optional(),
+  tiktok: z.string().max(300).nullable().optional(),
+  youtube: z.string().max(300).nullable().optional(),
 })
 
 app.patch('/api/vendor/profile', authRequired, async (req, res) => {
@@ -1918,6 +1971,9 @@ app.patch('/api/admin/users/:id/role', authRequired, requireAdmin, async (req, r
 })
 
 app.use((error, _req, res, _next) => {
+  if (error?.status && error.status < 500) {
+    return res.status(error.status).json({ message: error.message })
+  }
   console.error(error)
   res.status(500).json({ message: 'Internal server error' })
 })
