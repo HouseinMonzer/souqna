@@ -243,7 +243,79 @@ function sendOrderStatusUpdate(to, { orderNumber, storeName, newStatus, items, t
   return send(to, `Order update — ${orderNumber}`, layout('Order Update', body))
 }
 
+// ─── Template: Vendor store approved / rejected / suspended ──────────────────
+
+function sendVendorStatusEmail(to, { storeName, status, reason }) {
+  const copy = {
+    active: ['Your store is live!', 'Good news — your store has been approved. You can now add products and start selling.'],
+    rejected: ['Store application update', 'Unfortunately your store application was not approved.'],
+    suspended: ['Your store has been suspended', 'Your store has been suspended and its products are hidden from customers.'],
+    pending: ['Store under review', 'Your store is under review again.'],
+  }[status] || ['Store update', `Your store status changed to ${esc(status)}.`]
+  const body = `
+    <h2 style="margin:0 0 8px;color:#1A2E0E;font-family:Georgia,serif;">${copy[0]}</h2>
+    <p style="margin:0 0 16px;color:#4a5a3e;font-size:15px;">Hi <strong>${esc(storeName)}</strong>,</p>
+    <p style="margin:0 0 16px;color:#4a5a3e;font-size:15px;">${copy[1]}</p>
+    ${reason ? `<p style="margin:0 0 16px;color:#4a5a3e;font-size:14px;"><strong>Note:</strong> ${esc(reason)}</p>` : ''}
+    <p style="text-align:center;">${btn(`${CLIENT_URL}/dashboard`, 'Open your dashboard')}</p>
+  `
+  return send(to, `${copy[0]} — SouQna`, layout(copy[0], body))
+}
+
+// ─── Template: Subscription activated / cancelled ────────────────────────────
+
+function sendSubscriptionStatusEmail(to, { storeName, status, plan, endDate, note }) {
+  const active = status === 'active'
+  const title = active ? 'Your subscription is active' : status === 'cancelled' ? 'Subscription not approved' : 'Subscription update'
+  const until = endDate ? new Date(endDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+  const body = `
+    <h2 style="margin:0 0 8px;color:#1A2E0E;font-family:Georgia,serif;">${title}</h2>
+    <p style="margin:0 0 16px;color:#4a5a3e;font-size:15px;">Hi <strong>${esc(storeName)}</strong>,</p>
+    <p style="margin:0 0 16px;color:#4a5a3e;font-size:15px;">
+      ${active
+        ? `We received your payment. Your <strong>${esc(plan)}</strong> plan is active${until ? ` until <strong>${until}</strong>` : ''}.`
+        : `Your subscription request is now <strong>${esc(status.replace('_', ' '))}</strong>.`}
+    </p>
+    ${note ? `<p style="margin:0 0 16px;color:#4a5a3e;font-size:14px;"><strong>Note from SouQna:</strong> ${esc(note)}</p>` : ''}
+    <p style="text-align:center;">${btn(`${CLIENT_URL}/dashboard`, 'Open your dashboard')}</p>
+  `
+  return send(to, `${title} — SouQna`, layout(title, body))
+}
+
+// ─── Template: Password reset ────────────────────────────────────────────────
+
+function sendPasswordResetEmail(to, name, token) {
+  const link = `${CLIENT_URL}/reset-password?token=${encodeURIComponent(token)}`
+  const body = `
+    <h2 style="margin:0 0 8px;color:#1A2E0E;font-family:Georgia,serif;">Reset your password</h2>
+    <p style="margin:0 0 16px;color:#4a5a3e;font-size:15px;">Hi ${esc((name || '').split(' ')[0] || 'there')},</p>
+    <p style="margin:0 0 20px;color:#4a5a3e;font-size:15px;">Someone asked to reset the password for your SouQna account. Click the button to choose a new one.</p>
+    <p style="text-align:center;margin:0 0 24px;">${btn(link, 'Choose a new password')}</p>
+    <p style="margin:0 0 8px;color:#888;font-size:13px;">Or copy this link into your browser:</p>
+    <p style="margin:0 0 20px;word-break:break-all;font-size:12px;color:#5C8A2E;">${link}</p>
+    ${divider()}
+    <p style="margin:0;color:#aaa;font-size:12px;">This link expires in <strong>1 hour</strong>. If you didn't ask for this, you can ignore this email — your password stays the same.</p>
+  `
+  return send(to, 'Reset your SouQna password', layout('Reset Password', body))
+}
+
+// ─── Template: Contact form message (to the site admin) ─────────────────────
+
+function sendContactMessage(to, { name, email, subject, message }) {
+  const body = `
+    <h2 style="margin:0 0 8px;color:#1A2E0E;font-family:Georgia,serif;">New contact message</h2>
+    <p style="margin:0 0 6px;color:#4a5a3e;font-size:14px;"><strong>From:</strong> ${esc(name)} &lt;${esc(email)}&gt;</p>
+    <p style="margin:0 0 16px;color:#4a5a3e;font-size:14px;"><strong>Subject:</strong> ${esc(subject)}</p>
+    <div style="white-space:pre-wrap;background:#f7faf3;border:1px solid #d4e8b0;border-radius:8px;padding:16px;color:#1A2E0E;font-size:14px;">${esc(message)}</div>
+  `
+  return send(to, `[Contact] ${String(subject).slice(0, 80)}`, layout('Contact', body))
+}
+
 module.exports = {
+  sendVendorStatusEmail,
+  sendSubscriptionStatusEmail,
+  sendPasswordResetEmail,
+  sendContactMessage,
   CLIENT_URL,
   esc,
   send,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type React from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { apiFetch } from '../lib/api'
+import { apiFetch, ApiError } from '../lib/api'
 import { productService } from '../api/products'
 import { useAuthStore } from '../store/authStore'
 import { Spinner } from '../components/ui'
@@ -229,6 +229,7 @@ function DashboardPage() {
   const [form, setForm] = useState(emptyProductForm)
   const [saving, setSaving] = useState(false)
   const [addError, setAddError] = useState('')
+  const [needsSubscription, setNeedsSubscription] = useState(false)
   const [activeTab, setActiveTab] = useState<'overview' | 'orders' | 'products' | 'add' | 'profile'>('overview')
   const [showBecomeVendor, setShowBecomeVendor] = useState(false)
   const [subscription, setSubscription] = useState<VendorSubscription | null>(null)
@@ -287,6 +288,7 @@ function DashboardPage() {
     if (!form.name || !form.price) { setAddError('Product name and price are required'); return }
     setSaving(true)
     setAddError('')
+    setNeedsSubscription(false)
     const payload: ProductInsert = {
       name: form.name,
       description: form.description || null,
@@ -306,6 +308,7 @@ function DashboardPage() {
       setActiveTab('products')
       loadData()
     } catch (err: unknown) {
+      setNeedsSubscription(err instanceof ApiError && err.data?.needsSubscription === true)
       setAddError(err instanceof Error ? err.message : 'Failed to save product. Please try again.')
     } finally {
       setSaving(false)
@@ -545,7 +548,12 @@ function DashboardPage() {
                 <option value="">Select category</option>
                 {productCategories.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
-              {addError && <p style={{ color: '#c62828', fontSize: '13px', backgroundColor: '#fce4ec', padding: '10px 14px', borderRadius: '8px', margin: 0 }}>{addError}</p>}
+              {addError && (
+                <p role="alert" style={{ color: '#c62828', fontSize: '13px', backgroundColor: '#fce4ec', padding: '10px 14px', borderRadius: '8px', margin: 0 }}>
+                  {addError}
+                  {needsSubscription && <> <Link to="/subscribe" style={{ color: '#2D4A1E', fontWeight: 700 }}>Subscribe now →</Link></>}
+                </p>
+              )}
               <div style={{ display: 'flex', gap: '10px' }}>
                 <button onClick={handleSubmit} disabled={saving} style={{ flex: 1, backgroundColor: saving ? '#7a8a6e' : '#2D4A1E', color: '#fff', border: 'none', borderRadius: '8px', padding: '13px', fontSize: '15px', fontWeight: '600', cursor: saving ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
                   {saving ? <><Spinner size={18} color="#fff" /> Saving...</> : editingProduct ? 'Update Product' : 'Add Product'}

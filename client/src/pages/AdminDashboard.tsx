@@ -227,7 +227,8 @@ function OverviewTab({ analytics, goVendors }: { analytics: Analytics | null; go
         <StatCard icon="🏪" label="Total Vendors" value={analytics.totalVendors} sub={analytics.pendingVendors > 0 ? `${analytics.pendingVendors} pending` : undefined} subColor="#b45309" />
         <StatCard icon="👥" label="Customers" value={analytics.totalCustomers.toLocaleString()} />
         <StatCard icon="📦" label="Total Orders" value={analytics.totalOrders.toLocaleString()} />
-        <StatCard icon="💰" label="Revenue" value={`$${analytics.totalRevenue.toLocaleString()}`} subColor="#2D4A1E" trend="up" sub={analytics.totalRevenue > 0 ? 'All time' : undefined} />
+        <StatCard icon="💰" label="Revenue" value={`$${analytics.totalRevenue.toLocaleString()}`} subColor="#2D4A1E" trend="up" sub={analytics.totalRevenue > 0 ? 'All time, excl. cancelled' : undefined} />
+        <StatCard icon="🏦" label="Platform Commission" value={`$${(analytics.platformCommission ?? 0).toLocaleString()}`} subColor="#2D4A1E" sub={`${analytics.commissionRate ?? 0}% of $${(analytics.deliveredRevenue ?? 0).toLocaleString()} delivered`} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
@@ -670,7 +671,7 @@ function SubscriptionsTab() {
         {loading ? <Spin /> : subs.length === 0 ? <Empty icon="💳" title="No subscriptions found" /> : (
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead><tr>{['Store','Plan','Amount','Payment','Status','Period','Proof','Actions'].map(c => <Th key={c} c={c} />)}</tr></thead>
+              <thead><tr>{['Store','Plan','Amount','Payment','Status','Period','Proof / Address','Actions'].map(c => <Th key={c} c={c} />)}</tr></thead>
               <tbody>
                 {subs.map(sub => (
                   <tr key={sub.id} onMouseEnter={e => (e.currentTarget.style.backgroundColor = '#fafafa')} onMouseLeave={e => (e.currentTarget.style.backgroundColor = '')}>
@@ -683,7 +684,11 @@ function SubscriptionsTab() {
                       <div>{sub.start_date ? new Date(sub.start_date).toLocaleDateString() : 'Not started'}</div>
                       {sub.end_date && <div>→ {new Date(sub.end_date).toLocaleDateString()}</div>}
                     </Td>
-                    <Td>{sub.payment_proof ? <a href={sub.payment_proof} target="_blank" rel="noopener noreferrer" style={{ color: '#5C8A2E', fontWeight: 600, fontSize: 12 }}>View ↗</a> : <span style={{ color: '#cbd5e1' }}>—</span>}</Td>
+                    <Td style={{ maxWidth: 220 }}>
+                      {sub.payment_proof ? <a href={sub.payment_proof} target="_blank" rel="noopener noreferrer" style={{ color: '#5C8A2E', fontWeight: 600, fontSize: 12 }}>View receipt ↗</a>
+                        : sub.shipping_address ? <span style={{ fontSize: 12, color: '#475569', whiteSpace: 'normal' }}>📍 {sub.shipping_address}</span>
+                        : <span style={{ color: '#cbd5e1' }}>—</span>}
+                    </Td>
                     <Td>
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'nowrap' }}>
                         {sub.status === 'pending_payment' && <>
@@ -859,19 +864,41 @@ function AuditTab() {
 function SettingsTab() {
   const [settings, setSettings] = useState<Omit<SiteSettings, 'id'>>({
     siteName: 'SouQna', currency: 'USD', commissionRate: 10, autoApproveVendors: false, maintenanceMode: false,
+    requireSubscription: false, wishMoneyNumber: null, omtNumber: null, contactEmail: null, contactPhone: null, contactAddress: null,
+  })
+  const text = (key: 'wishMoneyNumber' | 'omtNumber' | 'contactEmail' | 'contactPhone' | 'contactAddress') => ({
+    value: settings[key] ?? '',
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setSettings(s => ({ ...s, [key]: e.target.value })),
+    style: INP,
   })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const toast = useToast()
 
   useEffect(() => {
-    adminApi.getSettings().then(d => { if (d) setSettings({ siteName: d.siteName, currency: d.currency, commissionRate: d.commissionRate, autoApproveVendors: d.autoApproveVendors, maintenanceMode: d.maintenanceMode }) }).catch(() => {}).finally(() => setLoading(false))
+    adminApi.getSettings().then(d => {
+      if (!d) return
+      setSettings({
+        siteName: d.siteName, currency: d.currency, commissionRate: Number(d.commissionRate),
+        autoApproveVendors: d.autoApproveVendors, maintenanceMode: d.maintenanceMode,
+        requireSubscription: !!d.requireSubscription, wishMoneyNumber: d.wishMoneyNumber ?? null, omtNumber: d.omtNumber ?? null,
+        contactEmail: d.contactEmail ?? null, contactPhone: d.contactPhone ?? null, contactAddress: d.contactAddress ?? null,
+      })
+    }).catch(() => {}).finally(() => setLoading(false))
   }, [])
 
   const save = async () => {
     setSaving(true)
-    try { await adminApi.updateSettings(settings); toast.success('Settings saved successfully') }
-    catch { toast.error('Failed to save settings') }
+    try {
+      const clean = (v: string | null) => (v && v.trim() ? v.trim() : null)
+      await adminApi.updateSettings({
+        ...settings,
+        wishMoneyNumber: clean(settings.wishMoneyNumber), omtNumber: clean(settings.omtNumber),
+        contactEmail: clean(settings.contactEmail), contactPhone: clean(settings.contactPhone), contactAddress: clean(settings.contactAddress),
+      })
+      toast.success('Settings saved successfully')
+    }
+    catch (err) { toast.error(err instanceof Error ? err.message : 'Failed to save settings') }
     finally { setSaving(false) }
   }
 
@@ -900,6 +927,29 @@ function SettingsTab() {
             checked={settings.autoApproveVendors} onChange={v => setSettings(s => ({ ...s, autoApproveVendors: v }))} />
           <Toggle label="Maintenance Mode" desc="Show a maintenance notice to all non-admin visitors"
             checked={settings.maintenanceMode} onChange={v => setSettings(s => ({ ...s, maintenanceMode: v }))} danger />
+          <Toggle label="Require Subscription" desc="Vendors need an active subscription before they can add products"
+            checked={settings.requireSubscription} onChange={v => setSettings(s => ({ ...s, requireSubscription: v }))} />
+        </div>
+        <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <p style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', margin: 0 }}>Subscription payments</p>
+          <Field label="Wish Money number" hint="Shown to vendors who pay by Wish Money. Leave empty to hide this option.">
+            <input {...text('wishMoneyNumber')} placeholder="+961 …" dir="ltr" />
+          </Field>
+          <Field label="OMT account / number" hint="Shown to vendors who pay by OMT. Leave empty to hide this option.">
+            <input {...text('omtNumber')} dir="ltr" />
+          </Field>
+        </div>
+        <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <p style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', margin: 0 }}>Contact info (Contact page)</p>
+          <Field label="Contact email" hint="Contact form messages are sent here">
+            <input type="email" {...text('contactEmail')} dir="ltr" />
+          </Field>
+          <Field label="Contact phone">
+            <input {...text('contactPhone')} dir="ltr" />
+          </Field>
+          <Field label="Address">
+            <input {...text('contactAddress')} />
+          </Field>
         </div>
         <div><Btn v="primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save Settings'}</Btn></div>
       </div>

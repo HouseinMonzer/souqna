@@ -211,5 +211,82 @@
     "vendors": "Vendors",
     "customers": "Customers",
     "cashOnDelivery": "Cash on delivery"
+  },
+  "subscription": {
+    "eyebrow": "Vendor subscription",
+    "title": "Unlock your vendor store",
+    "subtitle": "Choose a plan to start selling on SouQna.",
+    "steps": {
+      "plan": "Choose plan",
+      "payment": "Payment",
+      "confirm": "Confirm"
+    },
+    "selectPlan": "Select your plan",
+    "plans": {
+      "monthly": "Monthly",
+      "annual": "Annual"
+    },
+    "per": {
+      "monthly": "/mo",
+      "annual": "/year"
+    },
+    "planDesc": {
+      "monthly": "Flexible monthly billing.",
+      "annual": "Best value. Pay once, sell all year."
+    },
+    "save": "SAVE {{percent}}%",
+    "normally": "${{price}}/year normally",
+    "selected": "Selected",
+    "included": "What's included:",
+    "features": {
+      "listings": "Unlimited product listings",
+      "storefront": "Your own vendor storefront",
+      "orders": "Order management dashboard",
+      "analytics": "Sales overview",
+      "support": "Support from the SouQna team"
+    },
+    "continue": "Continue to payment",
+    "backToPlans": "Back to plans",
+    "selectedPlan": "Selected plan",
+    "change": "Change",
+    "chooseMethod": "Choose payment method",
+    "methods": {
+      "wish_money": {
+        "label": "Wish Money",
+        "desc": "Send the amount, then upload the receipt"
+      },
+      "omt": {
+        "label": "OMT",
+        "desc": "Send the amount, then upload the receipt"
+      },
+      "cash_delivery": {
+        "label": "Cash on delivery",
+        "desc": "Our agent collects the cash at your address"
+      }
+    },
+    "transferDetails": "Transfer details",
+    "amount": "Amount: ${{price}}",
+    "methodUnavailable": "This payment method is not set up yet. Please choose another one or contact us.",
+    "uploadProof": "Upload a photo of the payment receipt",
+    "proofAlt": "Payment receipt",
+    "collectionAddress": "Address for cash collection",
+    "addressPlaceholder": "Building, street, area, city…",
+    "cashNote": "Our agent will contact you within 1–2 business days to collect ${{price}}.",
+    "submit": "Submit request — ${{price}}",
+    "submitting": "Submitting…",
+    "reviewNote": "Your store is activated after the SouQna team confirms the payment.",
+    "planLine": "Plan: {{plan}} · ${{price}}",
+    "goToDashboard": "Go to dashboard",
+    "success": {
+      "title": "Request submitted!",
+      "body": "We received your payment receipt. Our team will check it and activate your subscription within 24–48 hours. You'll get an email when it's active.",
+      "bodyCash": "We received your request. Our agent will contact you to collect the payment, then your subscription will be activated."
+    },
+    "errors": {
+      "imageOnly": "Please choose an image file.",
+      "imageRead": "Could not read this image. Try another one.",
+      "proofRequired": "Please upload the payment receipt first.",
+      "addressRequired": "Please enter the full address for cash collection."
+    }
   }
 }

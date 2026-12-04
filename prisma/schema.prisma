@@ -71,17 +71,19 @@ enum PaymentMethod {
 }
 
 model User {
-  id                       String    @id @default(cuid())
-  clerkId                  String?   @unique
-  email                    String    @unique
-  passwordHash             String?
-  googleId                 String?   @unique
-  facebookId               String?   @unique
-  isVerified               Boolean   @default(false)
-  emailVerificationToken   String?
-  emailVerificationExpiry  DateTime?
-  createdAt                DateTime  @default(now())
-  updatedAt                DateTime  @updatedAt
+  id                      String    @id @default(cuid())
+  clerkId                 String?   @unique
+  email                   String    @unique
+  passwordHash            String?
+  googleId                String?   @unique
+  facebookId              String?   @unique
+  isVerified              Boolean   @default(false)
+  emailVerificationToken  String?
+  emailVerificationExpiry DateTime?
+  passwordResetToken      String?   @unique
+  passwordResetExpiry     DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
 
   profile  Profile?
   customer Customer?
@@ -106,49 +108,53 @@ model Customer {
   id        String   @id @default(cuid())
   userId    String   @unique
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  address   String?
+  city      String?
   orders    Order[]
+  reviews   Review[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model Vendor {
-  id              String       @id @default(cuid())
-  userId          String       @unique
-  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  storeName       String
-  businessName    String?
-  slug            String       @unique
-  logoUrl         String?
-  logoPublicId    String?
-  coverUrl        String?
-  coverPublicId   String?
-  description     String?
-  mission         String?
-  category        String?
-  location        String?
-  address         String?
-  email           String?
-  phone           String?
-  website         String?
-  whatsapp        String?
-  instagram       String?
-  facebook        String?
-  tiktok          String?
-  youtube         String?
-  verified        Boolean      @default(false)
-  status          VendorStatus @default(pending)
-  rating          Float        @default(0)
-  totalReviews    Int          @default(0)
-  totalSales      Int          @default(0)
-  productsCount   Int          @default(0)
-  joinedAt        DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  id            String       @id @default(cuid())
+  userId        String       @unique
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storeName     String
+  businessName  String?
+  slug          String       @unique
+  logoUrl       String?
+  logoPublicId  String?
+  coverUrl      String?
+  coverPublicId String?
+  description   String?
+  mission       String?
+  category      String?
+  location      String?
+  address       String?
+  email         String?
+  phone         String?
+  website       String?
+  whatsapp      String?
+  instagram     String?
+  facebook      String?
+  tiktok        String?
+  youtube       String?
+  verified      Boolean      @default(false)
+  status        VendorStatus @default(pending)
+  rating        Float        @default(0)
+  totalReviews  Int          @default(0)
+  totalSales    Int          @default(0)
+  productsCount Int          @default(0)
+  joinedAt      DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
-  products       Product[]
-  socialLinks    VendorSocialLink[]
-  vendorSummary  VendorSummary?
-  orderItems     OrderItem[]
-  subscriptions  VendorSubscription[]
+  products      Product[]
+  socialLinks   VendorSocialLink[]
+  vendorSummary VendorSummary?
+  orderItems    OrderItem[]
+  subscriptions VendorSubscription[]
+  reviews       Review[]
 
   @@index([status, joinedAt])
   @@index([slug])
@@ -195,6 +201,7 @@ model Product {
   productImages   ProductImage[]
   productVariants ProductVariant[]
   orderItems      OrderItem[]
+  reviews         Review[]
 
   @@index([status, approvalStatus, createdAt])
   @@index([categoryId, status])
@@ -308,19 +315,20 @@ model VendorSummary {
 }
 
 model VendorSubscription {
-  id            String             @id @default(cuid())
-  vendorId      String
-  vendor        Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  plan          SubscriptionPlan
-  status        SubscriptionStatus @default(pending_payment)
-  paymentMethod PaymentMethod?
-  amount        Float
-  startDate     DateTime?
-  endDate       DateTime?
-  paymentProof  String?
-  adminNote     String?
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  id              String             @id @default(cuid())
+  vendorId        String
+  vendor          Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  plan            SubscriptionPlan
+  status          SubscriptionStatus @default(pending_payment)
+  paymentMethod   PaymentMethod?
+  amount          Float
+  startDate       DateTime?
+  endDate         DateTime?
+  paymentProof    String?
+  shippingAddress String?
+  adminNote       String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
 
   @@index([vendorId, status])
 }
@@ -339,19 +347,20 @@ enum AuditAction {
   SUBSCRIPTION_CANCELLED
   SETTINGS_UPDATED
   ADMIN_LOGIN
+  REVIEW_DELETED
 }
 
 model AuditLog {
-  id          String      @id @default(cuid())
-  actorId     String
-  action      AuditAction
-  targetType  String
-  targetId    String
-  targetName  String
-  details     Json?
-  ipAddress   String?
-  userAgent   String?
-  createdAt   DateTime    @default(now())
+  id         String      @id @default(cuid())
+  actorId    String
+  action     AuditAction
+  targetType String
+  targetId   String
+  targetName String
+  details    Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime    @default(now())
 
   @@index([action, createdAt])
   @@index([actorId, createdAt])
@@ -365,5 +374,30 @@ model SiteSettings {
   commissionRate      Float    @default(10)
   autoApproveVendors  Boolean  @default(false)
   maintenanceMode     Boolean  @default(false)
+  requireSubscription Boolean  @default(false)
+  wishMoneyNumber     String?
+  omtNumber           String?
+  contactEmail        String?
+  contactPhone        String?
+  contactAddress      String?
   updatedAt           DateTime @updatedAt
+}
+
+// One review per customer per product, only after a delivered order
+model Review {
+  id         String   @id @default(cuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  vendorId   String
+  vendor     Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([productId, customerId])
+  @@index([productId, createdAt])
+  @@index([vendorId])
 }

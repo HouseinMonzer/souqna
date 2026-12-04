@@ -22,6 +22,10 @@ const {
   sendOrderConfirmation,
   sendVendorNewOrderAlert,
   sendOrderStatusUpdate,
+  sendVendorStatusEmail,
+  sendSubscriptionStatusEmail,
+  sendPasswordResetEmail,
+  sendContactMessage,
 } = require('./email')
 
 const app = express()
@@ -152,6 +156,36 @@ const uploadLimiter = rateLimit({
   windowMs: 60_000, limit: 30,
   standardHeaders: 'draft-7', legacyHeaders: false,
   message: { message: 'Upload rate limit exceeded.' },
+})
+
+// ─── Site settings (cached for 30s) ─────────────────────────────────────────
+const DEFAULT_SETTINGS = {
+  siteName: 'SouQna', currency: 'USD', commissionRate: 10, autoApproveVendors: false,
+  maintenanceMode: false, requireSubscription: false,
+  wishMoneyNumber: null, omtNumber: null, contactEmail: null, contactPhone: null, contactAddress: null,
+}
+let settingsCache = { value: null, at: 0 }
+
+async function getSettings({ fresh = false } = {}) {
+  if (!fresh && settingsCache.value && Date.now() - settingsCache.at < 30_000) return settingsCache.value
+  try {
+    const row = await prisma.siteSettings.upsert({ where: { id: 'singleton' }, update: {}, create: { id: 'singleton' } })
+    settingsCache = { value: row, at: Date.now() }
+    return row
+  } catch {
+    return settingsCache.value || DEFAULT_SETTINGS
+  }
+}
+
+// Maintenance mode: shoppers get a 503, but sign-in, admin and health keep working
+const MAINTENANCE_OPEN = [/^\/api\/health/, /^\/api\/auth\//, /^\/api\/admin\//, /^\/api\/settings\/public/]
+app.use(async (req, res, next) => {
+  if (!req.path.startsWith('/api/') || MAINTENANCE_OPEN.some(re => re.test(req.path))) return next()
+  const settings = await getSettings()
+  if (!settings.maintenanceMode) return next()
+  const viewer = await getOptionalUser(req)
+  if (viewer?.profile?.role === 'admin') return next()
+  res.status(503).json({ message: 'SouQna is under maintenance. Please check back soon.', maintenance: true })
 })
 
 // ─── Session (only used during OAuth dance — not for API auth) ────────────────
@@ -515,6 +549,7 @@ function mapSubscription(sub) {
     start_date: sub.startDate,
     end_date: sub.endDate,
     payment_proof: sub.paymentProof,
+    shipping_address: sub.shippingAddress,
     admin_note: sub.adminNote,
     created_at: sub.createdAt,
     updated_at: sub.updatedAt,
@@ -720,6 +755,27 @@ async function recordDelivery(tx, item) {
   await tx.vendor.update({ where: { id: item.vendorId }, data: { totalSales: { increment: Math.round(item.totalPrice) } } })
 }
 
+async function hasActiveSubscription(vendorId) {
+  const sub = await prisma.vendorSubscription.findFirst({
+    where: { vendorId, status: 'active', OR: [{ endDate: null }, { endDate: { gt: new Date() } }] },
+    select: { id: true },
+  })
+  return Boolean(sub)
+}
+
+// Marks subscriptions whose end date has passed as expired
+async function expireSubscriptions() {
+  try {
+    const { count } = await prisma.vendorSubscription.updateMany({
+      where: { status: 'active', endDate: { lt: new Date() } },
+      data: { status: 'expired' },
+    })
+    if (count) console.log(`[subscriptions] marked ${count} as expired`)
+  } catch (err) {
+    console.error('[subscriptions] expiry check failed:', err.message)
+  }
+}
+
 const orderDetailInclude = {
   orderItems: { include: { vendor: true, product: { select: { slug: true } } }, orderBy: { createdAt: 'asc' } },
   customer: { include: { user: { include: { profile: true } } } },
@@ -728,6 +784,25 @@ const orderDetailInclude = {
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true })
 })
+
+// Settings anyone may read (payment numbers, contact details, prices)
+app.get('/api/settings/public', wrap(async (_req, res) => {
+  const s = await getSettings()
+  res.json({
+    data: {
+      siteName: s.siteName,
+      currency: s.currency,
+      maintenanceMode: s.maintenanceMode,
+      requireSubscription: s.requireSubscription,
+      wishMoneyNumber: s.wishMoneyNumber,
+      omtNumber: s.omtNumber,
+      contactEmail: s.contactEmail,
+      contactPhone: s.contactPhone,
+      contactAddress: s.contactAddress,
+      subscriptionPrices: SUBSCRIPTION_PRICES,
+    },
+  })
+}))
 
 app.post('/api/upload', uploadLimiter, authRequired, async (req, res) => {
   const { imageData, folder } = req.body
@@ -1061,11 +1136,7 @@ app.post('/api/vendor/setup', authRequired, async (req, res) => {
   const user = await getAuthedUser(req, res)
   if (!user) return
   if (user.vendor) return res.status(409).json({ message: 'Already a vendor' })
-  let autoApprove = false
-  try {
-    const settings = await prisma.siteSettings.findUnique({ where: { id: 'singleton' } })
-    autoApprove = settings?.autoApproveVendors ?? false
-  } catch {}
+  const autoApprove = (await getSettings()).autoApproveVendors ?? false
   const slug = `${slugify(input.storeName)}-${user.id.slice(0, 6)}`
   const vendor = await prisma.vendor.create({
     data: {
@@ -1125,6 +1196,9 @@ app.post('/api/vendor/products', authRequired, requireVendor, async (req, res) =
   const input = parseBody(productInputSchema, req, res)
   if (!input) return
   const vendor = req.currentUser.vendor
+  if ((await getSettings()).requireSubscription && !(await hasActiveSubscription(vendor.id))) {
+    return res.status(403).json({ message: 'An active subscription is required to add products.', needsSubscription: true })
+  }
   const category = input.categoryId
     ? await prisma.category.findUnique({ where: { id: input.categoryId } })
     : input.category
@@ -1551,12 +1625,14 @@ app.get('/api/admin/analytics', authRequired, requireAdmin, async (_req, res) =>
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
   const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1)
 
+  const settings = await getSettings()
+  const deliveredRevenue = await prisma.orderItem.aggregate({ _sum: { totalPrice: true }, where: { vendorStatus: 'delivered' } })
   const [totalVendors, pendingVendors, totalCustomers, totalOrders, revenue, topVendors, recentOrders, monthlyOrders] = await Promise.all([
     prisma.vendor.count(),
     prisma.vendor.count({ where: { status: 'pending' } }),
     prisma.customer.count(),
     prisma.order.count(),
-    prisma.order.aggregate({ _sum: { total: true } }),
+    prisma.order.aggregate({ _sum: { total: true }, where: { status: { notIn: ['cancelled', 'refunded'] } } }),
     prisma.vendor.findMany({
       where: { status: 'active' },
       include: { _count: { select: { products: true, orderItems: true } } },
@@ -1601,7 +1677,10 @@ app.get('/api/admin/analytics', authRequired, requireAdmin, async (_req, res) =>
       pendingVendors,
       totalCustomers,
       totalOrders,
-      totalRevenue: revenue._sum.total || 0,
+      totalRevenue: Number(revenue._sum.total || 0),
+      commissionRate: Number(settings.commissionRate),
+      deliveredRevenue: Number(deliveredRevenue._sum.totalPrice || 0),
+      platformCommission: Math.round(Number(deliveredRevenue._sum.totalPrice || 0) * Number(settings.commissionRate)) / 100,
       ordersLast7Days,
       revenueByMonth,
       topVendors: topVendors.map(vendor => ({
@@ -1667,14 +1746,19 @@ app.get('/api/admin/vendors', authRequired, requireAdmin, async (req, res) => {
 app.patch('/api/admin/vendors/:id/status', authRequired, requireAdmin, async (req, res) => {
   const input = parseBody(z.object({
     status: z.enum(['pending', 'active', 'suspended', 'rejected']),
-    reason: z.string().optional().nullable(),
+    reason: z.string().max(1000).optional().nullable(),
   }), req, res)
   if (!input) return
+  const before = await prisma.vendor.findUnique({ where: { id: req.params.id }, select: { status: true } })
+  if (!before) return res.status(404).json({ message: 'Vendor not found' })
   const vendor = await prisma.vendor.update({
     where: { id: req.params.id },
     data: { status: input.status },
     include: { user: { include: { profile: true } } },
   })
+  if (before.status !== input.status && vendor.user?.email) {
+    sendVendorStatusEmail(vendor.user.email, { storeName: vendor.storeName, status: input.status, reason: input.reason }).catch(console.error)
+  }
   // Write audit log (silently fails if table doesn't exist yet)
   try {
     const actor = req.currentUser
@@ -1970,14 +2054,9 @@ app.get('/api/admin/audit-logs', authRequired, requireAdmin, async (req, res) =>
 // ─── ADMIN: Settings ─────────────────────────────────────────────────────────
 app.get('/api/admin/settings', authRequired, requireAdmin, async (_req, res) => {
   try {
-    const settings = await prisma.siteSettings.upsert({
-      where: { id: 'singleton' },
-      update: {},
-      create: { id: 'singleton' },
-    })
-    res.json({ data: settings })
+    res.json({ data: await getSettings({ fresh: true }) })
   } catch {
-    res.json({ data: { siteName: 'SouQna', currency: 'USD', commissionRate: 10, autoApproveVendors: false, maintenanceMode: false } })
+    res.json({ data: DEFAULT_SETTINGS })
   }
 })
 
@@ -1988,14 +2067,24 @@ app.patch('/api/admin/settings', authRequired, requireAdmin, async (req, res) =>
     commissionRate: z.number().min(0).max(100).optional(),
     autoApproveVendors: z.boolean().optional(),
     maintenanceMode: z.boolean().optional(),
+    requireSubscription: z.boolean().optional(),
+    wishMoneyNumber: z.string().trim().max(50).nullable().optional(),
+    omtNumber: z.string().trim().max(50).nullable().optional(),
+    contactEmail: z.string().trim().email().max(200).nullable().optional().or(z.literal('')),
+    contactPhone: z.string().trim().max(50).nullable().optional(),
+    contactAddress: z.string().trim().max(300).nullable().optional(),
   }), req, res)
   if (!input) return
   try {
+    for (const key of ['wishMoneyNumber', 'omtNumber', 'contactEmail', 'contactPhone', 'contactAddress']) {
+      if (input[key] !== undefined) input[key] = input[key] ? sanitizeText(input[key]) : null
+    }
     const settings = await prisma.siteSettings.upsert({
       where: { id: 'singleton' },
       update: input,
       create: { id: 'singleton', ...input },
     })
+    settingsCache = { value: settings, at: Date.now() }
     try {
       const actor = req.currentUser
       await prisma.auditLog.create({
@@ -2032,26 +2121,59 @@ app.get('/api/admin/subscriptions', authRequired, requireAdmin, async (req, res)
 app.patch('/api/admin/subscriptions/:id', authRequired, requireAdmin, async (req, res) => {
   const input = parseBody(z.object({
     status: z.enum(['pending_payment', 'active', 'expired', 'cancelled']),
-    adminNote: z.string().optional().nullable(),
+    adminNote: z.string().max(1000).optional().nullable(),
   }), req, res)
   if (!input) return
-  const existing = await prisma.vendorSubscription.findUnique({ where: { id: req.params.id } })
+  const existing = await prisma.vendorSubscription.findUnique({
+    where: { id: req.params.id },
+    include: { vendor: { include: { user: true } } },
+  })
   if (!existing) return res.status(404).json({ message: 'Subscription not found' })
-  const now = new Date()
-  const startDate = input.status === 'active' ? now : existing.startDate
-  const endDate = input.status === 'active' && !existing.endDate
-    ? new Date(now.getTime() + (existing.plan === 'annual' ? 365 : 30) * 24 * 60 * 60 * 1000)
-    : existing.endDate
+
+  let { startDate, endDate } = existing
+  if (input.status === 'active' && existing.status !== 'active') {
+    // A renewal starts when the vendor's current paid period ends
+    const current = await prisma.vendorSubscription.findFirst({
+      where: { vendorId: existing.vendorId, status: 'active', id: { not: existing.id }, endDate: { gt: new Date() } },
+      orderBy: { endDate: 'desc' },
+    })
+    startDate = current?.endDate || new Date()
+    endDate = new Date(startDate.getTime() + (existing.plan === 'annual' ? 365 : 30) * 24 * 60 * 60 * 1000)
+  }
+
   const sub = await prisma.vendorSubscription.update({
     where: { id: req.params.id },
     data: {
       status: input.status,
-      adminNote: input.adminNote ?? existing.adminNote,
+      adminNote: input.adminNote !== undefined ? (input.adminNote ? sanitizeText(input.adminNote) : null) : existing.adminNote,
       startDate,
       endDate,
     },
     include: { vendor: { select: { storeName: true, slug: true, logoUrl: true } } },
   })
+
+  if (input.status !== existing.status && existing.vendor.user?.email) {
+    sendSubscriptionStatusEmail(existing.vendor.user.email, {
+      storeName: existing.vendor.storeName, status: input.status, plan: existing.plan, endDate, note: input.adminNote,
+    }).catch(console.error)
+  }
+  const auditAction = { active: 'SUBSCRIPTION_APPROVED', cancelled: 'SUBSCRIPTION_CANCELLED', expired: 'SUBSCRIPTION_REJECTED' }[input.status]
+  if (auditAction) {
+    try {
+      await prisma.auditLog.create({
+        data: {
+          actorId: req.currentUser?.id || 'system',
+          action: auditAction,
+          targetType: 'subscription',
+          targetId: sub.id,
+          targetName: existing.vendor.storeName,
+          details: { plan: existing.plan, from: existing.status, to: input.status, note: input.adminNote || undefined },
+          ipAddress: req.ip,
+          userAgent: req.headers['user-agent'] || null,
+        },
+      })
+    } catch {}
+  }
   res.json({ data: mapSubscription(sub) })
 })
 
@@ -2061,19 +2183,35 @@ const SUBSCRIPTION_PRICES = { monthly: 15, annual: 120 }
 app.post('/api/subscriptions', uploadLimiter, authRequired, async (req, res) => {
   const input = parseBody(z.object({
     plan: z.enum(['monthly', 'annual']),
-    paymentMethod: z.enum(['wish_money', 'omt', 'cash_delivery', 'credit_card']),
-    paymentProof: z.string().optional().nullable(),
-    shippingAddress: z.string().optional().nullable(),
+    paymentMethod: z.enum(['wish_money', 'omt', 'cash_delivery']),
+    paymentProof: z.string().max(12_000_000).optional().nullable(),
+    shippingAddress: z.string().trim().max(500).optional().nullable(),
   }), req, res)
   if (!input) return
   const user = await getAuthedUser(req, res)
   if (!user) return
   if (!user.vendor) return res.status(403).json({ message: 'Not a vendor' })
-  const amount = SUBSCRIPTION_PRICES[input.plan]
-  let proofUrl = input.paymentProof || null
-  if (proofUrl && proofUrl.startsWith('data:')) {
-    const uploaded = await uploadDataUrl(proofUrl, 'payment-proof')
-    proofUrl = uploaded.url
+
+  const needsProof = input.paymentMethod === 'wish_money' || input.paymentMethod === 'omt'
+  if (needsProof && !input.paymentProof) {
+    return res.status(400).json({ message: 'Please upload a screenshot or photo of your payment receipt.' })
+  }
+  if (input.paymentMethod === 'cash_delivery' && !input.shippingAddress) {
+    return res.status(400).json({ message: 'Please enter the address where we should collect the cash.' })
+  }
+
+  const pending = await prisma.vendorSubscription.findFirst({ where: { vendorId: user.vendor.id, status: 'pending_payment' } })
+  if (pending) return res.status(409).json({ message: 'You already have a subscription request waiting for approval.' })
+  const soon = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+  const longActive = await prisma.vendorSubscription.findFirst({
+    where: { vendorId: user.vendor.id, status: 'active', endDate: { gt: soon } },
+  })
+  if (longActive) return res.status(409).json({ message: 'Your subscription is still active. You can renew in the last 7 days before it ends.' })
+
+  let proofUrl = null
+  if (input.paymentProof) {
+    if (!input.paymentProof.startsWith('data:')) return res.status(400).json({ message: 'Invalid receipt image.' })
+    proofUrl = (await uploadDataUrl(input.paymentProof, 'payment-proof')).url
   }
   const sub = await prisma.vendorSubscription.create({
     data: {
@@ -2081,8 +2219,9 @@ app.post('/api/subscriptions', uploadLimiter, authRequired, async (req, res) => 
       plan: input.plan,
       status: 'pending_payment',
       paymentMethod: input.paymentMethod,
-      amount,
+      amount: SUBSCRIPTION_PRICES[input.plan],
       paymentProof: proofUrl,
+      shippingAddress: input.shippingAddress ? sanitizeText(input.shippingAddress) : null,
     },
     include: { vendor: { select: { storeName: true, slug: true, logoUrl: true } } },
   })
@@ -2198,4 +2337,6 @@ process.on('unhandledRejection', (reason) => {
 
 app.listen(PORT, () => {
   console.log(`Souqna API listening on port ${PORT}`)
+  expireSubscriptions()
+  setInterval(expireSubscriptions, 6 * 60 * 60 * 1000).unref()
 })
