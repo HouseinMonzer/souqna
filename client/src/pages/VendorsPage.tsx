@@ -61,8 +61,8 @@ function VendorCard({ vendor }: { vendor: VendorType }) {
         gap: '8px', paddingTop: '16px', borderTop: '1px solid #e0dbd0',
       }}>
         {[
-          { label: t('shop.sortPopular'), val: vendor.rating > 0 ? `⭐ ${vendor.rating}` : '—' },
-          { label: t('checkout.title'), val: vendor.sales || 0 },
+          { label: t('vendors.rating'), val: vendor.rating > 0 ? `⭐ ${vendor.rating}` : '—' },
+          { label: t('vendors.sales'), val: vendor.sales || 0 },
           { label: t('vendors.products'), val: vendor.products },
         ].map(s => (
           <div key={s.label} style={{ textAlign: 'center' }}>

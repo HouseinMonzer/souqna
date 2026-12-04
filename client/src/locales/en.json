@@ -59,6 +59,9 @@
     "clearFilters": "Clear filters"
   },
   "vendors": {
+    "rating": "Rating",
+    "sales": "Sales",
+    "joined": "Joined",
     "title": "Trusted Vendors",
     "viewAll": "View all →",
     "verified": "Verified",
@@ -897,5 +900,15 @@
       "saved": "Settings saved",
       "saveFailed": "Failed to save settings"
     }
+  },
+  "categoryNames": {
+    "food": "Food",
+    "lebanese-sweets": "Lebanese Sweets",
+    "traditional-clothing": "Traditional Clothing",
+    "spices-food": "Spices & Food",
+    "handicrafts": "Handicrafts",
+    "olive-products": "Olive Products",
+    "electronics": "Electronics",
+    "home-garden": "Home & Garden"
   }
 }

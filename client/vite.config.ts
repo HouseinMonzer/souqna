@@ -1,12 +1,45 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+
+// Builds robots.txt and the link-preview tags. robots.txt keeps private pages out of search results and points crawlers at the
+// sitemap the API builds from live data (cross-host sitemaps are allowed when listed here).
+const PRIVATE_PATHS = ['/admin', '/dashboard', '/checkout', '/orders', '/account', '/cart', '/subscribe', '/reset-password', '/verify-email', '/auth/']
+
+function seoFiles(): Plugin {
+  let apiUrl = ''
+  let siteUrl = ''
+  return {
+    name: 'souqna-seo-files',
+    configResolved(config) {
+      apiUrl = String(config.env.VITE_API_URL || '').replace(/\/+$/, '')
+      siteUrl = String(config.env.VITE_SITE_URL || '').replace(/\/+$/, '')
+    },
+    // Link previews need absolute URLs; VITE_SITE_URL is the public site address (e.g. on Vercel)
+    transformIndexHtml() {
+      const image = `${siteUrl}/og-image.png`
+      return [
+        { tag: 'meta', attrs: { property: 'og:image', content: image }, injectTo: 'head' },
+        { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' }, injectTo: 'head' },
+        { tag: 'meta', attrs: { property: 'og:image:height', content: '630' }, injectTo: 'head' },
+        { tag: 'meta', attrs: { name: 'twitter:image', content: image }, injectTo: 'head' },
+        ...(siteUrl ? [{ tag: 'meta', attrs: { property: 'og:url', content: `${siteUrl}/` }, injectTo: 'head' as const }] : []),
+      ]
+    },
+    generateBundle() {
+      const lines = ['User-agent: *', 'Allow: /', ...PRIVATE_PATHS.map(p => `Disallow: ${p}`)]
+      if (/^https?:\/\//.test(apiUrl)) lines.push('', `Sitemap: ${apiUrl}/sitemap.xml`)
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: lines.join('\n') + '\n' })
+    },
+  }
+}
 
 export default defineConfig({
   envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
   plugins: [
     react(),
     tailwindcss(),
+    seoFiles(),
   ],
   build: {
     target: 'es2020',

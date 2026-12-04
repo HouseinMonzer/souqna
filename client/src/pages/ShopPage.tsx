@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { apiFetch } from '../lib/api'
 import { productService } from '../api/products'
-import type { Category, Product } from '../types/database.types'
+import type { Product } from '../types/database.types'
+import { categoryLabel, type CategoryWithCount } from '../lib/categories'
 import { ProductCardSkeleton } from '../components/ui'
 import ProductCardView from '../components/ProductCard'
 
@@ -30,7 +31,7 @@ function ShopPage() {
   const [searchInput, setSearchInput] = useState(search)
   const [products, setProducts] = useState<Product[]>([])
   const [total, setTotal] = useState(0)
-  const [categories, setCategories] = useState<Category[]>([])
+  const [categories, setCategories] = useState<CategoryWithCount[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
 
@@ -62,7 +63,7 @@ function ShopPage() {
   }, [searchInput])
 
   useEffect(() => {
-    apiFetch<{ data: Category[] }>('/api/categories')
+    apiFetch<{ data: CategoryWithCount[] }>('/api/categories')
       .then(({ data }) => setCategories(data || []))
       .catch(() => setCategories([]))
   }, [])
@@ -84,6 +85,8 @@ function ShopPage() {
 
   const totalPages = Math.max(Math.ceil(total / PAGE_SIZE), 1)
   const activeCategory = categories.find(c => c.id === category || c.slug === category)
+  // Hide categories with nothing to buy, but keep the selected one so its chip stays visible
+  const visibleCategories = categories.filter(c => (c.product_count ?? 1) > 0 || c === activeCategory)
   const hasFilters = Boolean(search || category || minPrice || maxPrice || sort !== 'default')
 
   const goToPage = (p: number) => {
@@ -103,7 +106,7 @@ function ShopPage() {
       <div style={{ backgroundColor: '#2D4A1E', padding: '36px 24px' }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
           <h1 style={{ color: '#F7F2E8', fontFamily: 'Georgia, serif', fontSize: '32px', fontWeight: '700', marginBottom: '6px' }}>
-            {activeCategory ? activeCategory.name : t('shop.title')}
+            {activeCategory ? categoryLabel(t, activeCategory) : t('shop.title')}
           </h1>
           <p style={{ color: 'rgba(247,242,232,0.65)', fontSize: '15px' }}>
             {loading ? t('common.loading') : t('shop.showing', { count: total })}
@@ -157,11 +160,11 @@ function ShopPage() {
           <button onClick={() => updateParams({ category: null })} style={chip(!category)}>
             {t('shop.allCategories')}
           </button>
-          {categories.map(cat => {
+          {visibleCategories.map(cat => {
             const active = cat.id === category || cat.slug === category
             return (
               <button key={cat.id} onClick={() => updateParams({ category: active ? null : cat.slug })} style={chip(active)}>
-                {cat.name}
+                {categoryLabel(t, cat)}
               </button>
             )
           })}

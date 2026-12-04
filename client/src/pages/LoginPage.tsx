@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import type { AuthUser } from '../types/database.types'
 import { useTranslation } from 'react-i18next'
+import { useSocialProviders } from '../lib/useSocialProviders'
 import { useAuthStore } from '../store/authStore'
 import { apiFetch } from '../lib/api'
 
@@ -38,6 +39,7 @@ function Spinner() {
 function LoginPage() {
   const navigate = useNavigate()
   const { t, i18n } = useTranslation()
+  const providers = useSocialProviders()
   const isRTL = i18n.language?.startsWith('ar')
   const [searchParams] = useSearchParams()
   const location = useLocation()
@@ -198,14 +200,17 @@ function LoginPage() {
           {submitting ? t('common.loading') : t('auth.loginButton')}
         </button>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '18px 0' }}>
-          <hr style={{ flex: 1, border: 'none', borderTop: '1px solid #e0dbd0' }} />
-          <span style={{ color: '#aaa', fontSize: 13 }}>{t('auth.or')}</span>
-          <hr style={{ flex: 1, border: 'none', borderTop: '1px solid #e0dbd0' }} />
-        </div>
-
-        <GoogleButton label={t('auth.google')} />
-        <FacebookButton label={t('auth.facebook')} />
+        {(providers?.google || providers?.facebook) && (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '18px 0' }}>
+              <hr style={{ flex: 1, border: 'none', borderTop: '1px solid #e0dbd0' }} />
+              <span style={{ color: '#aaa', fontSize: 13 }}>{t('auth.or')}</span>
+              <hr style={{ flex: 1, border: 'none', borderTop: '1px solid #e0dbd0' }} />
+            </div>
+            {providers.google && <GoogleButton label={t('auth.google')} />}
+            {providers.facebook && <FacebookButton label={t('auth.facebook')} />}
+          </>
+        )}
 
         <p style={{ textAlign: 'center', color: '#7a8a6e', fontSize: 14, margin: '20px 0 0' }}>
           {t('auth.noAccount')} <Link to="/register" style={{ color: '#5C8A2E', fontWeight: 700, textDecoration: 'none' }}>{t('auth.signUp')}</Link>

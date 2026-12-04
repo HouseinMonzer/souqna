@@ -19,6 +19,7 @@ export interface PublicSettings {
   contactPhone: string | null
   contactAddress: string | null
   subscriptionPrices: { monthly: number; annual: number }
+  authProviders?: { google: boolean; facebook: boolean }
 }
 
 const post = <T,>(path: string, body: unknown) => apiFetch<T>(path, { method: 'POST', body: JSON.stringify(body) })

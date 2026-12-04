@@ -26,6 +26,7 @@ const {
   sendPasswordResetEmail,
   sendContactMessage,
   setLanguageResolver,
+  CLIENT_URL,
 } = require('./email')
 const { generateText, GeminiError } = require('./gemini')
 
@@ -582,6 +583,9 @@ function clearAuthCookie(res) {
   })
 }
 
+// Live count of a vendor's products that shoppers can see (the productsCount column can drift)
+const publicProductCount = { select: { products: { where: { status: 'active', approvalStatus: 'approved' } } } }
+
 function mapVendor(vendor) {
   if (!vendor) return null
   return {
@@ -612,7 +616,7 @@ function mapVendor(vendor) {
     rating: vendor.rating,
     total_reviews: vendor.totalReviews || vendor.vendorSummary?.reviews || 0,
     total_sales: vendor.totalSales,
-    products_count: vendor.productsCount,
+    products_count: vendor._count?.products ?? vendor.productsCount,
     joined_at: vendor.joinedAt,
     updated_at: vendor.updatedAt,
     profiles: vendor.user?.profile ? mapProfile(vendor.user.profile) : null,
@@ -877,6 +881,38 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true })
 })
 
+// ─── Sitemap for search engines ──────────────────────────────────────────────
+// Lists the public pages of the site (CLIENT_URL), built from live data and kept for an hour.
+// robots.txt on the site points here (see client/vite.config.ts).
+const SITEMAP_TTL_MS = 60 * 60 * 1000
+let sitemapCache = { xml: null, at: 0 }
+const xmlEscape = (s) => String(s).replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]))
+
+async function buildSitemap() {
+  const base = CLIENT_URL.replace(/\/+$/, '')
+  const [vendors, products] = await Promise.all([
+    prisma.vendor.findMany({ where: { status: 'active' }, select: { slug: true, updatedAt: true } }),
+    prisma.product.findMany({
+      where: { status: 'active', approvalStatus: 'approved', vendor: { status: 'active' } },
+      select: { slug: true, updatedAt: true },
+    }),
+  ])
+  const urls = [
+    ...['/', '/shop', '/vendors', '/about', '/contact', '/privacy', '/terms'].map(path => ({ path })),
+    ...vendors.filter(v => v.slug).map(v => ({ path: `/vendors/${encodeURIComponent(v.slug)}`, updatedAt: v.updatedAt })),
+    ...products.filter(p => p.slug).map(p => ({ path: `/product/${encodeURIComponent(p.slug)}`, updatedAt: p.updatedAt })),
+  ]
+  const body = urls.map(u => `  <url><loc>${xmlEscape(base + u.path)}</loc>${u.updatedAt ? `<lastmod>${u.updatedAt.toISOString().slice(0, 10)}</lastmod>` : ''}</url>`)
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body.join('\n')}\n</urlset>\n`
+}
+
+app.get(['/sitemap.xml', '/api/sitemap.xml'], async (_req, res) => {
+  if (!sitemapCache.xml || Date.now() - sitemapCache.at > SITEMAP_TTL_MS) {
+    sitemapCache = { xml: await buildSitemap(), at: Date.now() }
+  }
+  res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(sitemapCache.xml)
+})
+
 // Settings anyone may read (payment numbers, contact details, prices)
 app.get('/api/settings/public', wrap(async (_req, res) => {
   const s = await getSettings()
@@ -892,6 +928,11 @@ app.get('/api/settings/public', wrap(async (_req, res) => {
       contactPhone: s.contactPhone,
       contactAddress: s.contactAddress,
       subscriptionPrices: SUBSCRIPTION_PRICES,
+      // Which social sign-in buttons the client should show
+      authProviders: {
+        google: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+        facebook: Boolean(process.env.FACEBOOK_APP_ID && process.env.FACEBOOK_APP_SECRET),
+      },
     },
   })
 }))
@@ -933,7 +974,7 @@ app.get('/api/categories', cachePublic, async (_req, res) => {
 app.get('/api/vendors', cachePublic, async (_req, res) => {
   const vendors = await prisma.vendor.findMany({
     where: { status: 'active' },
-    include: { vendorSummary: true, user: { include: { profile: true } } },
+    include: { vendorSummary: true, _count: publicProductCount, user: { include: { profile: true } } },
     orderBy: { joinedAt: 'desc' },
   })
   res.json({ data: vendors.map(mapVendor) })
@@ -942,7 +983,7 @@ app.get('/api/vendors', cachePublic, async (_req, res) => {
 app.get('/api/vendors/slug/:slug', cachePublic, async (req, res) => {
   const vendor = await prisma.vendor.findUnique({
     where: { slug: req.params.slug },
-    include: { vendorSummary: true, socialLinks: true, user: { include: { profile: true } } },
+    include: { vendorSummary: true, _count: publicProductCount, socialLinks: true, user: { include: { profile: true } } },
   })
   if (!vendor || vendor.status !== 'active') return res.status(404).json({ data: null })
   res.json({ data: mapVendor(vendor) })
@@ -951,7 +992,7 @@ app.get('/api/vendors/slug/:slug', cachePublic, async (req, res) => {
 app.get('/api/vendors/user/:userId', async (req, res) => {
   const vendor = await prisma.vendor.findUnique({
     where: { userId: req.params.userId },
-    include: { vendorSummary: true, user: { include: { profile: true } } },
+    include: { vendorSummary: true, _count: publicProductCount, user: { include: { profile: true } } },
   })
   if (!vendor || vendor.status !== 'active') return res.json({ data: null })
   res.json({ data: mapVendor(vendor) })
@@ -960,7 +1001,7 @@ app.get('/api/vendors/user/:userId', async (req, res) => {
 app.get('/api/vendors/:id', async (req, res) => {
   const vendor = await prisma.vendor.findUnique({
     where: { id: req.params.id },
-    include: { vendorSummary: true, user: { include: { profile: true } } },
+    include: { vendorSummary: true, _count: publicProductCount, user: { include: { profile: true } } },
   })
   if (!vendor || vendor.status !== 'active') return res.json({ data: null })
   res.json({ data: mapVendor(vendor) })
@@ -1336,6 +1377,21 @@ app.get('/api/vendor/me', authRequired, async (req, res) => {
   })
 })
 
+// Vendors pick from the admin-managed categories; they can no longer create new ones by typing
+// a name (that is how duplicates like "Food" next to "Spices & Food" appeared).
+// Returns the category, null for "no category", or false when the given one does not exist.
+async function resolveProductCategory(input) {
+  if (input.categoryId) {
+    return (await prisma.category.findFirst({ where: { id: input.categoryId, isActive: true } })) || false
+  }
+  if (input.category) {
+    // Older clients send a name: accept it only if it matches an existing category
+    const slug = slugify(input.category)
+    return (await prisma.category.findFirst({ where: { isActive: true, OR: [{ slug }, { name: { equals: input.category, mode: 'insensitive' } }] } })) || false
+  }
+  return null
+}
+
 app.post('/api/vendor/products', authRequired, requireVendor, async (req, res) => {
   const input = parseBody(productInputSchema, req, res)
   if (!input) return
@@ -1343,15 +1399,8 @@ app.post('/api/vendor/products', authRequired, requireVendor, async (req, res) =
   if ((await getSettings()).requireSubscription && !(await hasActiveSubscription(vendor.id))) {
     return res.status(403).json({ message: 'An active subscription is required to add products.', needsSubscription: true })
   }
-  const category = input.categoryId
-    ? await prisma.category.findUnique({ where: { id: input.categoryId } })
-    : input.category
-      ? await prisma.category.upsert({
-          where: { slug: slugify(input.category) },
-          update: { name: input.category, isActive: true },
-          create: { name: input.category, slug: slugify(input.category), isActive: true },
-        })
-      : null
+  const category = await resolveProductCategory(input)
+  if (category === false) return res.status(400).json({ message: 'Unknown category.' })
 
   const product = await prisma.product.create({
     data: {
@@ -1425,15 +1474,10 @@ app.put('/api/vendor/products/:id', authRequired, requireVendor, async (req, res
   const existing = await prisma.product.findFirst({ where: { id: req.params.id, vendorId: vendor.id } })
   if (!existing) return res.status(404).json({ message: 'Product not found' })
 
-  const category = input.category
-    ? await prisma.category.upsert({
-        where: { slug: slugify(input.category) },
-        update: { name: input.category, isActive: true },
-        create: { name: input.category, slug: slugify(input.category), isActive: true },
-      })
-    : input.categoryId
-      ? await prisma.category.findUnique({ where: { id: input.categoryId } })
-      : undefined
+  const category = input.categoryId === undefined && input.category === undefined
+    ? undefined
+    : await resolveProductCategory(input)
+  if (category === false) return res.status(400).json({ message: 'Unknown category.' })
 
   const product = await prisma.product.update({
     where: { id: existing.id },

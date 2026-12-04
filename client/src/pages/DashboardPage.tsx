@@ -10,10 +10,12 @@ import { processImage, ImagePresets } from '../lib/imageUtils'
 import VendorOrders from '../components/dashboard/VendorOrders'
 import VendorAnalytics from '../components/dashboard/VendorAnalytics'
 import type { Product, ProductInsert, VendorSubscription } from '../types/database.types'
+import { categoryLabel, type CategoryWithCount } from '../lib/categories'
 
 const emptyVendorForm = { storeName: '', description: '', category: '', location: '', phone: '' }
 const emptyProductForm = { name: '', description: '', price: '', category: '', stock: '0', imageUrl: '' }
-const productCategories = ['Organic', 'Food', 'Electronics', 'Beauty', 'Home', 'Fashion', 'Crafts', 'Other']
+// Store type chosen at vendor setup (a label on the vendor, not a product category)
+const storeCategories = ['Organic', 'Food', 'Electronics', 'Beauty', 'Home', 'Fashion', 'Crafts', 'Other']
 
 const labelStyle: React.CSSProperties = { display: 'block', fontSize: '13px', fontWeight: '600', color: '#1A2E0E', marginBottom: '6px' }
 const inputStyle: React.CSSProperties = { width: '100%', padding: '11px 14px', borderRadius: '8px', border: '1.5px solid #e0dbd0', fontSize: '14px', color: '#1A2E0E', outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit', backgroundColor: '#fff' }
@@ -198,7 +200,7 @@ function BecomeVendorForm({ onSuccess }: { onSuccess: () => void }) {
             <label htmlFor="setup-category" style={labelStyle}>{t('dash.store.category')}</label>
             <select id="setup-category" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} style={inputStyle}>
               <option value="">{t('dash.store.selectCategory')}</option>
-              {productCategories.map(c => <option key={c} value={c}>{t(`dash.categories.${c}`)}</option>)}
+              {storeCategories.map(c => <option key={c} value={c}>{t(`dash.categories.${c}`)}</option>)}
             </select>
           </div>
           <div>
@@ -238,6 +240,7 @@ function DashboardPage() {
   const [saving, setSaving] = useState(false)
   const [addError, setAddError] = useState('')
   const [needsSubscription, setNeedsSubscription] = useState(false)
+  const [categories, setCategories] = useState<CategoryWithCount[]>([])
   const [aiWriting, setAiWriting] = useState(false)
   const [aiError, setAiError] = useState('')
   const [activeTab, setActiveTab] = useState<'overview' | 'orders' | 'products' | 'add' | 'profile'>('overview')
@@ -290,6 +293,13 @@ function DashboardPage() {
     document.title = `${t('dash.title')} | SouQna`
   }, [t])
 
+  // Products can only use the categories the admin manages (same list as the shop filter)
+  useEffect(() => {
+    apiFetch<{ data: CategoryWithCount[] }>('/api/categories')
+      .then(res => setCategories(res.data))
+      .catch(() => setCategories([]))
+  }, [])
+
   useEffect(() => {
     if (!authLoading && !user) { navigate('/sign-in'); return }
     if (user) loadData()
@@ -306,7 +316,7 @@ function DashboardPage() {
       name: form.name,
       description: form.description || null,
       price: Number(form.price),
-      category: form.category || null,
+      categoryId: form.category || null,
       stock: Number(form.stock || 0),
       imageUrl: form.imageUrl || null,
     }
@@ -335,7 +345,7 @@ function DashboardPage() {
     try {
       const description = await productService.generateDescription({
         name: form.name.trim(),
-        category: form.category || null,
+        category: categories.find(c => c.id === form.category)?.name || null,
         notes: form.description.trim().slice(0, 1000) || null,
         lang: isRTL ? 'ar' : 'en',
       })
@@ -359,7 +369,7 @@ function DashboardPage() {
       name: product.name,
       description: product.description || '',
       price: String(product.price),
-      category: product.categories?.name || product.category?.name || '',
+      category: product.categories?.id || product.category?.id || '',
       stock: String(product.stock || 0),
       imageUrl: product.primary_image || '',
     })
@@ -557,7 +567,7 @@ function DashboardPage() {
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <h3 style={{ fontSize: '15px', fontWeight: '600', color: '#1A2E0E', marginBottom: '3px', fontFamily: 'Georgia, serif', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{product.name}</h3>
-                  <p style={{ fontSize: '12px', color: '#7a8a6e' }}>{product.categories?.name || product.category?.name || t('dash.product.uncategorized')} · ${Number(product.price).toFixed(2)} · {t('dash.product.stock')}: {product.stock}</p>
+                  <p style={{ fontSize: '12px', color: '#7a8a6e' }}>{(product.categories || product.category) ? categoryLabel(t, (product.categories || product.category)!) : t('dash.product.uncategorized')} · ${Number(product.price).toFixed(2)} · {t('dash.product.stock')}: {product.stock}</p>
                 </div>
                 <div style={{ display: 'flex', gap: '8px', flexShrink: 0, alignItems: 'center' }}>
                   <span style={{ padding: '4px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: '600', backgroundColor: product.status === 'active' ? '#EBF2DE' : '#f5f5f5', color: product.status === 'active' ? '#2D4A1E' : '#7a8a6e' }}>{t(`dash.productStatus.${product.status}`, { defaultValue: product.status })}</span>
@@ -594,7 +604,7 @@ function DashboardPage() {
               <ProductImageUpload value={form.imageUrl} onChange={url => setForm({ ...form, imageUrl: url })} />
               <select aria-label={t('dash.store.category')} value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} style={inputStyle}>
                 <option value="">{t('dash.store.selectCategory')}</option>
-                {productCategories.map(c => <option key={c} value={c}>{t(`dash.categories.${c}`)}</option>)}
+                {categories.map(c => <option key={c.id} value={c.id}>{categoryLabel(t, c)}</option>)}
               </select>
               {addError && (
                 <p role="alert" style={{ color: '#c62828', fontSize: '13px', backgroundColor: '#fce4ec', padding: '10px 14px', borderRadius: '8px', margin: 0 }}>

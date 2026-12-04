@@ -256,10 +256,10 @@ function VendorProfilePage() {
       <div style={{ maxWidth: '1200px', margin: '20px auto 0', padding: '0 24px' }}>
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)', gap: '12px', marginBottom: '32px' }}>
           {[
-            { icon: '⭐', label: t('shop.sortPopular'), val: `${Number(vendor.rating).toFixed(1)}`, sub: `${vendor.total_reviews}` },
-            { icon: '🛍️', label: t('checkout.title'), val: String(vendor.total_sales), sub: '' },
+            { icon: '⭐', label: t('vendors.rating'), val: `${Number(vendor.rating).toFixed(1)}`, sub: `${vendor.total_reviews}` },
+            { icon: '🛍️', label: t('vendors.sales'), val: String(vendor.total_sales), sub: '' },
             { icon: '📦', label: t('vendors.products'), val: String(products.length), sub: '' },
-            { icon: '📅', label: '', val: String(new Date(vendor.joined_at).getFullYear()), sub: new Date(vendor.joined_at).toLocaleDateString(isRTL ? 'ar' : 'en', { month: 'long' }) },
+            { icon: '📅', label: t('vendors.joined'), val: String(new Date(vendor.joined_at).getFullYear()), sub: new Date(vendor.joined_at).toLocaleDateString(isRTL ? 'ar' : 'en', { month: 'long' }) },
           ].map(s => (
             <div key={s.label} style={{
               backgroundColor: '#fff', borderRadius: '14px', border: '1.5px solid #e0dbd0',

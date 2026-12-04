@@ -142,3 +142,12 @@ describe('public list cache', () => {
     expect(publicCache.size).toBe(0)
   })
 })
+
+describe('social sign-in flags', () => {
+  it('tells the client which providers are configured', async () => {
+    const res = await request(app).get('/api/settings/public')
+    expect(res.status).toBe(200)
+    // beforeAll sets a fake Google app; no Facebook credentials exist in tests
+    expect(res.body.data.authProviders).toEqual({ google: true, facebook: false })
+  })
+})

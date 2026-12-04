@@ -63,6 +63,9 @@
     "clearFilters": "مسح المرشحات"
   },
   "vendors": {
+    "rating": "التقييم",
+    "sales": "المبيعات",
+    "joined": "انضم",
     "title": "بائعون موثوقون",
     "viewAll": "عرض الكل ←",
     "verified": "موثّق",
@@ -953,5 +956,15 @@
       "saved": "تم حفظ الإعدادات",
       "saveFailed": "تعذّر حفظ الإعدادات"
     }
+  },
+  "categoryNames": {
+    "food": "طعام",
+    "lebanese-sweets": "حلويات لبنانية",
+    "traditional-clothing": "ملابس تقليدية",
+    "spices-food": "بهارات ومأكولات",
+    "handicrafts": "حِرف يدوية",
+    "olive-products": "منتجات الزيتون",
+    "electronics": "إلكترونيات",
+    "home-garden": "المنزل والحديقة"
   }
 }

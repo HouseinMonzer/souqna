@@ -3,9 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { apiFetch } from '../../lib/api'
 import { Skeleton } from '../ui'
-import type { Category } from '../../types/database.types'
-
-type CategoryWithCount = Category & { product_count?: number }
+import { categoryLabel, type CategoryWithCount } from '../../lib/categories'
 
 // A friendly icon per category, picked from words in its name
 const ICONS: Array<[RegExp, string]> = [
@@ -53,7 +51,7 @@ function CategoriesSection() {
                 <div style={{ width: '48px', height: '48px', borderRadius: '50%', backgroundColor: '#EBF2DE', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', fontSize: '22px', overflow: 'hidden' }}>
                   {cat.image_url ? <img src={cat.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : iconFor(cat.name)}
                 </div>
-                <div style={{ fontSize: '14px', fontWeight: '600', color: '#1A2E0E', marginBottom: '4px' }}>{cat.name}</div>
+                <div style={{ fontSize: '14px', fontWeight: '600', color: '#1A2E0E', marginBottom: '4px' }}>{categoryLabel(t, cat)}</div>
                 {cat.product_count != null && (
                   <div style={{ fontSize: '12px', color: '#7a8a6e' }}>{t('categories.itemCount', { count: cat.product_count })}</div>
                 )}
