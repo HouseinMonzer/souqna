@@ -36,6 +36,7 @@ describe('auth guards', () => {
     ['put', '/api/me/language'],
     ['patch', '/api/me'],
     ['get', '/api/vendor/analytics'],
+    ['post', '/api/vendor/products/ai-description'],
     ['get', '/api/admin/analytics'],
   ])('%s %s needs a signed-in user', async (method, path) => {
     const res = await request(app)[method](path).send({})
@@ -102,5 +103,42 @@ describe('OAuth state', () => {
     const res = await request(app).get('/api/auth/google/callback?code=abc&state=whatever')
     expect(res.status).toBe(302)
     expect(res.headers.location).toContain('/login?error=google')
+  })
+})
+
+describe('public list cache', () => {
+  it('serves the second identical GET from memory and skips errors', async () => {
+    const { cachePublic, publicCache } = require('../index.js')
+    publicCache.clear()
+    let calls = 0
+    const mini = express()
+    mini.get('/list', cachePublic, (req, res) => { calls += 1; res.json({ n: calls }) })
+    mini.get('/broken', cachePublic, (req, res) => { calls += 1; res.status(500).json({ message: 'no' }) })
+
+    const first = await request(mini).get('/list?page=1')
+    const second = await request(mini).get('/list?page=1')
+    const otherPage = await request(mini).get('/list?page=2')
+    expect(first.headers['x-cache']).toBe('MISS')
+    expect(second.headers['x-cache']).toBe('HIT')
+    expect(second.body).toEqual(first.body)
+    expect(otherPage.headers['x-cache']).toBe('MISS')
+
+    const before = calls
+    await request(mini).get('/broken')
+    await request(mini).get('/broken')
+    expect(calls).toBe(before + 2)
+    publicCache.clear()
+  })
+
+  it('is emptied by a successful change, not by a failed one', async () => {
+    const { publicCache } = require('../index.js')
+    publicCache.set('/api/products', { at: Date.now(), body: { data: [] } })
+
+    await request(app).post('/api/auth/reset-password').send({})
+    expect(publicCache.size).toBe(1)
+
+    const res = await request(app).post('/api/auth/logout')
+    expect(res.status).toBe(200)
+    expect(publicCache.size).toBe(0)
   })
 })

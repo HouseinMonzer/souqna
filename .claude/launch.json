@@ -4,14 +4,55 @@
     {
       "name": "api",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "server"],
+      "runtimeArgs": [
+        "run",
+        "server"
+      ],
       "port": 4000
     },
     {
       "name": "web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--prefix", "client"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "client"
+      ],
       "port": 5173
+    },
+    {
+      "name": "web-local-api",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "client",
+        "--",
+        "--port",
+        "5181",
+        "--strictPort",
+        "--bypass-lock"
+      ],
+      "port": 5181,
+      "env": {
+        "VITE_API_URL": "",
+        "API_PROXY_TARGET": "http://localhost:4001"
+      }
+    },
+    {
+      "name": "api-local",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "server"
+      ],
+      "port": 4001,
+      "env": {
+        "PORT": "4001",
+        "CLIENT_ORIGIN": "http://localhost:5173,http://localhost:5181"
+      }
     }
   ]
 }

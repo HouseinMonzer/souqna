@@ -69,6 +69,15 @@ export const productService = {
     return response.data
   },
 
+  // Asks the API to write a description with Gemini; the key never leaves the server
+  async generateDescription(input: { name: string; category?: string | null; notes?: string | null; lang: 'en' | 'ar' }) {
+    const response = await apiFetch<{ description: string }>('/api/vendor/products/ai-description', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+    return response.description
+  },
+
   async delete(id: string) {
     await apiFetch(`/api/vendor/products/${id}`, { method: 'DELETE' })
   },

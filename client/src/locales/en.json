@@ -605,7 +605,15 @@
       "uncategorized": "Uncategorized",
       "required": "Product name and price are required.",
       "saveFailed": "Failed to save the product. Please try again.",
-      "deleteConfirm": "Delete this product?"
+      "deleteConfirm": "Delete this product?",
+      "aiWrite": "Write with AI",
+      "aiWriting": "Writing…",
+      "aiHint": "Uses the name, category and any notes you typed. Review it before saving.",
+      "aiNeedName": "Enter the product name first.",
+      "aiLimit": "Too many AI requests. Please wait a little and try again.",
+      "aiNeedsSub": "An active subscription is required to use AI descriptions.",
+      "aiUnavailable": "AI writing is not available right now.",
+      "aiFailed": "Could not write a description. Please try again."
     },
     "productStatus": {
       "draft": "Draft",

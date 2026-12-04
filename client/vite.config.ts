@@ -27,7 +27,7 @@ export default defineConfig({
   server: {
     // Lets the client call /api/* on its own origin in dev (VITE_API_URL can stay empty)
     proxy: {
-      '/api': { target: 'http://localhost:4000', changeOrigin: true },
+      '/api': { target: process.env.API_PROXY_TARGET || 'http://localhost:4000', changeOrigin: true },
     },
     warmup: {
       clientFiles: [

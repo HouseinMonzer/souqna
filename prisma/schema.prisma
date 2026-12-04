@@ -1,5 +1,8 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // Lets list queries load their relations in one SQL query (relationLoadStrategy: 'join')
+  // instead of one round trip per include — each round trip to Neon costs ~250ms from far away
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {

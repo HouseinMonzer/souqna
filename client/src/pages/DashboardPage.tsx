@@ -238,6 +238,8 @@ function DashboardPage() {
   const [saving, setSaving] = useState(false)
   const [addError, setAddError] = useState('')
   const [needsSubscription, setNeedsSubscription] = useState(false)
+  const [aiWriting, setAiWriting] = useState(false)
+  const [aiError, setAiError] = useState('')
   const [activeTab, setActiveTab] = useState<'overview' | 'orders' | 'products' | 'add' | 'profile'>('overview')
   const [showBecomeVendor, setShowBecomeVendor] = useState(false)
   const [subscription, setSubscription] = useState<VendorSubscription | null>(null)
@@ -323,6 +325,31 @@ function DashboardPage() {
       setAddError(err instanceof Error ? err.message : t('dash.product.saveFailed'))
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleAiDescription = async () => {
+    if (form.name.trim().length < 2) { setAiError(t('dash.product.aiNeedName')); return }
+    setAiWriting(true)
+    setAiError('')
+    try {
+      const description = await productService.generateDescription({
+        name: form.name.trim(),
+        category: form.category || null,
+        notes: form.description.trim().slice(0, 1000) || null,
+        lang: isRTL ? 'ar' : 'en',
+      })
+      setForm(f => ({ ...f, description }))
+    } catch (err: unknown) {
+      const status = err instanceof ApiError ? err.status : 0
+      setAiError(
+        status === 429 ? t('dash.product.aiLimit')
+          : status === 403 ? t('dash.product.aiNeedsSub')
+          : status === 503 ? t('dash.product.aiUnavailable')
+          : t('dash.product.aiFailed'),
+      )
+    } finally {
+      setAiWriting(false)
     }
   }
 
@@ -550,7 +577,16 @@ function DashboardPage() {
             </h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <input aria-label={t('dash.product.name')} placeholder={`${t('dash.product.name')} *`} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} style={inputStyle} />
-              <textarea aria-label={t('dash.store.description')} placeholder={t('dash.store.description')} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} rows={3} style={{ ...inputStyle, resize: 'vertical' }} />
+              <div>
+                <textarea aria-label={t('dash.store.description')} placeholder={t('dash.store.description')} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} rows={4} style={{ ...inputStyle, resize: 'vertical' }} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px', flexWrap: 'wrap' }}>
+                  <button type="button" onClick={handleAiDescription} disabled={aiWriting} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', backgroundColor: '#EBF2DE', color: '#2D4A1E', border: '1.5px solid #c8d9b0', borderRadius: '8px', padding: '8px 14px', fontSize: '13px', fontWeight: '600', cursor: aiWriting ? 'wait' : 'pointer', opacity: aiWriting ? 0.75 : 1 }}>
+                    {aiWriting ? <><Spinner size={14} color="#2D4A1E" /> {t('dash.product.aiWriting')}</> : <>✨ {t('dash.product.aiWrite')}</>}
+                  </button>
+                  <span style={{ fontSize: '12px', color: '#7a8a6e' }}>{t('dash.product.aiHint')}</span>
+                </div>
+                {aiError && <p role="alert" style={{ color: '#c62828', fontSize: '12px', margin: '6px 0 0' }}>{aiError}</p>}
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <input type="number" min="0" step="0.01" aria-label={t('dash.product.price')} placeholder={`${t('dash.product.price')} *`} value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} style={inputStyle} />
                 <input type="number" min="0" step="1" aria-label={t('dash.product.stock')} placeholder={t('dash.product.stock')} value={form.stock} onChange={e => setForm({ ...form, stock: e.target.value })} style={inputStyle} />
