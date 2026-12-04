@@ -4,7 +4,7 @@ const path = require('path')
 const root = path.resolve(__dirname, '..')
 const blocked = [/supabase/i, /@supabase/i, /NEXT_PUBLIC_SUPABASE/i, /VITE_SUPABASE/i]
 const ignoredDirs = new Set(['.git', 'node_modules', 'dist', 'generated'])
-const ignoredFiles = new Set(['MIGRATION.md'])
+const ignoredFiles = new Set()
 const offenders = []
 
 function walk(dir) {
