@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { apiFetch } from '../lib/api'
 import { useAuthStore } from '../store/authStore'
 import type { AuthUser } from '../types/database.types'
@@ -23,12 +24,14 @@ function VerifyEmailPage() {
   const [errorMsg, setErrorMsg] = useState('')
   const setUser = useAuthStore(s => s.setUser)
   const navigate = useNavigate()
+  const { t, i18n } = useTranslation()
+  const isRTL = i18n.language?.startsWith('ar')
 
   useEffect(() => {
     const token = params.get('token')
     if (!token) {
       setState('error')
-      setErrorMsg('No verification token found in the link.')
+      setErrorMsg(t('verify.noToken'))
       return
     }
 
@@ -45,15 +48,15 @@ function VerifyEmailPage() {
       })
       .catch((err: unknown) => {
         setState('error')
-        setErrorMsg(err instanceof Error ? err.message : 'Verification failed. The link may have expired.')
+        setErrorMsg(err instanceof Error ? err.message : t('verify.expired'))
       })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div style={s.page}>
+    <div style={s.page} dir={isRTL ? 'rtl' : 'ltr'}>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       <div style={s.card}>
-        <div>
+        <div dir="ltr">
           <span style={{ ...s.logo, color: '#2D4A1E' }}>Souq</span>
           <span style={{ ...s.logo, color: '#5C8A2E' }}>na</span>
         </div>
@@ -61,25 +64,25 @@ function VerifyEmailPage() {
         {state === 'loading' && (
           <>
             <div style={s.spinner} />
-            <h1 style={s.h1}>Verifying your email…</h1>
-            <p style={s.p}>Please wait a moment.</p>
+            <h1 style={s.h1}>{t('verify.verifying')}</h1>
+            <p style={s.p}>{t('verify.wait')}</p>
           </>
         )}
 
         {state === 'success' && (
           <>
             <div style={s.icon}>✅</div>
-            <h1 style={s.h1}>Email verified!</h1>
-            <p style={s.p}>Your account is active. Redirecting you now…</p>
+            <h1 style={s.h1}>{t('verify.verified')}</h1>
+            <p style={s.p}>{t('verify.redirecting')}</p>
           </>
         )}
 
         {state === 'error' && (
           <>
             <div style={s.icon}>❌</div>
-            <h1 style={{ ...s.h1, color: '#991b1b' }}>Verification failed</h1>
+            <h1 style={{ ...s.h1, color: '#991b1b' }}>{t('verify.failed')}</h1>
             <p style={s.p}>{errorMsg}</p>
-            <a href="/login" style={s.btn}>Back to sign in</a>
+            <Link to="/login" style={s.btn}>{t('password.backToLogin')}</Link>
           </>
         )}
       </div>

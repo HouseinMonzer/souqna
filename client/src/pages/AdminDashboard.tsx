@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useAuthStore } from '../store/authStore'
 import { adminApi } from '../api/admin'
 import type { Analytics, Vendor, Product, Order, AuditLog, AdminUser, AdminSubscription, SiteSettings } from '../api/admin'
@@ -9,11 +11,9 @@ type ToastType = 'success' | 'error'
 interface ToastMsg { id: number; message: string; type: ToastType }
 let _addToast: ((msg: string, type: ToastType) => void) | null = null
 
-function useToast() {
-  return {
-    success: (msg: string) => _addToast?.(msg, 'success'),
-    error: (msg: string) => _addToast?.(msg, 'error'),
-  }
+const toast = {
+  success: (msg: string) => _addToast?.(msg, 'success'),
+  error: (msg: string) => _addToast?.(msg, 'error'),
 }
 
 function ToastContainer() {
@@ -27,7 +27,7 @@ function ToastContainer() {
     return () => { _addToast = null }
   }, [])
   return (
-    <div style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 9999, display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div style={{ position: 'fixed', bottom: 24, insetInlineEnd: 24, zIndex: 9999, display: 'flex', flexDirection: 'column', gap: 8 }}>
       {toasts.map(t => (
         <div key={t.id} style={{
           backgroundColor: t.type === 'success' ? '#2D4A1E' : '#dc2626',
@@ -100,11 +100,12 @@ const STATUS: Record<string, { bg: string; color: string; dot: string }> = {
   INACTIVE:        { bg: '#f3f4f6', color: '#6b7280', dot: '#9ca3af' },
 }
 function StatusBadge({ s }: { s: string }) {
+  const { t } = useTranslation()
   const cfg = STATUS[s] ?? { bg: '#f3f4f6', color: '#374151', dot: '#9ca3af' }
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, backgroundColor: cfg.bg, color: cfg.color, borderRadius: 20, padding: '3px 9px', fontSize: 11, fontWeight: 700, letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
       <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: cfg.dot, flexShrink: 0 }} />
-      {s.replace(/_/g, ' ')}
+      {t(`admin.status.${s.toLowerCase()}`, { defaultValue: s.replace(/_/g, ' ') })}
     </span>
   )
 }
@@ -134,7 +135,7 @@ function Card({ children, p = 20, style }: { children: React.ReactNode; p?: numb
 }
 
 const Th = ({ c }: { c: string }) => (
-  <th style={{ textAlign: 'left', padding: '9px 14px', fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.07em', borderBottom: '1px solid #f1f5f9', whiteSpace: 'nowrap' }}>{c}</th>
+  <th style={{ textAlign: 'start', padding: '9px 14px', fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.07em', borderBottom: '1px solid #f1f5f9', whiteSpace: 'nowrap' }}>{c}</th>
 )
 const Td = ({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) => (
   <td style={{ padding: '11px 14px', borderBottom: '1px solid #f8fafc', verticalAlign: 'middle', fontSize: 13, color: '#374151', ...style }}>{children}</td>
@@ -161,17 +162,19 @@ function Btn({ v = 'ghost', children, onClick, disabled, sm }: { v?: BV; childre
 }
 
 function Pagination({ page, total, limit, onPage }: { page: number; total: number; limit: number; onPage: (p: number) => void }) {
+  const { t, i18n } = useTranslation()
   const tp = Math.ceil(total / limit)
   if (tp <= 1) return null
+  const rtl = i18n.dir() === 'rtl'
   const start = Math.max(1, Math.min(page - 2, tp - 4))
   const nums = Array.from({ length: Math.min(5, tp) }, (_, i) => start + i)
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, paddingTop: 16, borderTop: '1px solid #f1f5f9' }}>
-      <span style={{ fontSize: 12, color: '#94a3b8' }}>{(page - 1) * limit + 1}–{Math.min(page * limit, total)} of {total}</span>
+      <span style={{ fontSize: 12, color: '#94a3b8' }}>{t('admin.range', { from: (page - 1) * limit + 1, to: Math.min(page * limit, total), total })}</span>
       <div style={{ display: 'flex', gap: 4 }}>
-        <PBtn disabled={page === 1} onClick={() => onPage(page - 1)}>←</PBtn>
+        <PBtn disabled={page === 1} onClick={() => onPage(page - 1)}>{rtl ? '→' : '←'}</PBtn>
         {nums.map(n => <PBtn key={n} active={n === page} onClick={() => onPage(n)}>{n}</PBtn>)}
-        <PBtn disabled={page === tp} onClick={() => onPage(page + 1)}>→</PBtn>
+        <PBtn disabled={page === tp} onClick={() => onPage(page + 1)}>{rtl ? '←' : '→'}</PBtn>
       </div>
     </div>
   )
@@ -203,10 +206,11 @@ function Sel({ value, onChange, children, style }: { value: string; onChange: (v
 }
 
 // ─── Overview ─────────────────────────────────────────────────────────────────
-const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
-
 function OverviewTab({ analytics, goVendors }: { analytics: Analytics | null; goVendors: () => void }) {
+  const { t, i18n } = useTranslation()
   if (!analytics) return <Spin />
+  const money = (n: number) => `$${n.toLocaleString()}`
+  const monthName = (year: number, month: number) => new Date(year, month - 1, 1).toLocaleDateString(i18n.language, { month: 'short' })
   const maxRev = Math.max(...(analytics.revenueByMonth?.map(m => m.revenue) ?? [1]), 1)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -215,38 +219,39 @@ function OverviewTab({ analytics, goVendors }: { analytics: Analytics | null; go
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ fontSize: 20 }}>⏳</span>
             <div>
-              <p style={{ fontWeight: 700, fontSize: 13, color: '#92400e' }}>{analytics.pendingVendors} vendor{analytics.pendingVendors > 1 ? 's' : ''} awaiting approval</p>
-              <p style={{ fontSize: 12, color: '#b45309', marginTop: 2 }}>Review and approve or reject pending applications</p>
+              <p style={{ fontWeight: 700, fontSize: 13, color: '#92400e' }}>{t('admin.overview.pendingTitle', { count: analytics.pendingVendors })}</p>
+              <p style={{ fontSize: 12, color: '#b45309', marginTop: 2 }}>{t('admin.overview.pendingSub')}</p>
             </div>
           </div>
-          <Btn v="warn" onClick={goVendors} sm>Review Now →</Btn>
+          <Btn v="warn" onClick={goVendors} sm>{t('admin.overview.reviewNow')}</Btn>
         </div>
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 16 }}>
-        <StatCard icon="🏪" label="Total Vendors" value={analytics.totalVendors} sub={analytics.pendingVendors > 0 ? `${analytics.pendingVendors} pending` : undefined} subColor="#b45309" />
-        <StatCard icon="👥" label="Customers" value={analytics.totalCustomers.toLocaleString()} />
-        <StatCard icon="📦" label="Total Orders" value={analytics.totalOrders.toLocaleString()} />
-        <StatCard icon="💰" label="Revenue" value={`$${analytics.totalRevenue.toLocaleString()}`} subColor="#2D4A1E" trend="up" sub={analytics.totalRevenue > 0 ? 'All time' : undefined} />
+        <StatCard icon="🏪" label={t('admin.overview.totalVendors')} value={analytics.totalVendors} sub={analytics.pendingVendors > 0 ? t('admin.pendingCount', { count: analytics.pendingVendors }) : undefined} subColor="#b45309" />
+        <StatCard icon="👥" label={t('admin.overview.customers')} value={analytics.totalCustomers.toLocaleString()} />
+        <StatCard icon="📦" label={t('admin.overview.totalOrders')} value={analytics.totalOrders.toLocaleString()} />
+        <StatCard icon="💰" label={t('admin.overview.revenue')} value={money(analytics.totalRevenue)} subColor="#2D4A1E" trend="up" sub={analytics.totalRevenue > 0 ? t('admin.overview.revenueSub') : undefined} />
+        <StatCard icon="🏦" label={t('admin.overview.commission')} value={money(analytics.platformCommission ?? 0)} subColor="#2D4A1E" sub={t('admin.overview.commissionSub', { rate: analytics.commissionRate ?? 0, amount: money(analytics.deliveredRevenue ?? 0) })} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         <Card>
-          <p style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 14 }}>Orders — Last 7 Days</p>
-          {analytics.ordersLast7Days.some(d => d.count > 0) ? <WeekChart data={analytics.ordersLast7Days} /> : <Empty icon="📊" title="No order data yet" />}
+          <p style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 14 }}>{t('admin.overview.ordersWeek')}</p>
+          {analytics.ordersLast7Days.some(d => d.count > 0) ? <WeekChart data={analytics.ordersLast7Days} t={t} lang={i18n.language} /> : <Empty icon="📊" title={t('admin.overview.noOrderData')} />}
         </Card>
         <Card>
-          <p style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 14 }}>Top Vendors</p>
-          {analytics.topVendors.length === 0 ? <Empty icon="🏪" title="No vendors yet" /> : (
+          <p style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 14 }}>{t('admin.overview.topVendors')}</p>
+          {analytics.topVendors.length === 0 ? <Empty icon="🏪" title={t('admin.overview.noVendors')} /> : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {analytics.topVendors.map((v, i) => (
                 <div key={v.id} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ width: 22, height: 22, borderRadius: '50%', backgroundColor: '#EBF2DE', color: '#2D4A1E', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>#{i + 1}</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ fontSize: 13, fontWeight: 600, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.storeName}</p>
-                    <p style={{ fontSize: 11, color: '#94a3b8' }}>{v.orderCount} orders · {v.productCount} products</p>
+                    <p style={{ fontSize: 11, color: '#94a3b8' }}>{t('admin.overview.vendorStats', { orders: v.orderCount, products: v.productCount })}</p>
                   </div>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: '#2D4A1E' }}>${v.revenue.toLocaleString()}</span>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: '#2D4A1E' }}>{money(v.revenue)}</span>
                 </div>
               ))}
             </div>
@@ -256,7 +261,7 @@ function OverviewTab({ analytics, goVendors }: { analytics: Analytics | null; go
 
       {analytics.revenueByMonth?.length > 0 && (
         <Card>
-          <p style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 20 }}>Revenue — Last 6 Months</p>
+          <p style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 20 }}>{t('admin.overview.revenueMonths')}</p>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, height: 130 }}>
             {analytics.revenueByMonth.map(m => (
               <div key={`${m.year}-${m.month}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, height: '100%', justifyContent: 'flex-end' }}>
@@ -264,7 +269,7 @@ function OverviewTab({ analytics, goVendors }: { analytics: Analytics | null; go
                   {m.revenue > 999 ? `$${(m.revenue / 1000).toFixed(1)}k` : `$${m.revenue}`}
                 </span>
                 <div style={{ width: '100%', borderRadius: '6px 6px 0 0', backgroundColor: '#5C8A2E', height: `${Math.max(Math.round((m.revenue / maxRev) * 100), m.revenue > 0 ? 4 : 0)}px`, transition: 'height 0.4s ease' }} title={`$${m.revenue}`} />
-                <span style={{ fontSize: 10, color: '#94a3b8' }}>{MONTHS[m.month - 1]}</span>
+                <span style={{ fontSize: 10, color: '#94a3b8' }}>{monthName(m.year, m.month)}</span>
               </div>
             ))}
           </div>
@@ -289,15 +294,19 @@ function StatCard({ icon, label, value, sub, subColor, trend }: { icon: string; 
   )
 }
 
-function WeekChart({ data }: { data: { day: string; count: number }[] }) {
+function WeekChart({ data, t, lang }: { data: { day: string; count: number }[]; t: TFunction; lang: string }) {
   const max = Math.max(...data.map(d => d.count), 1)
-  const labels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
+  const label = (i: number) => {
+    const d = new Date()
+    d.setDate(d.getDate() - (data.length - 1 - i))
+    return d.toLocaleDateString(lang, { weekday: 'short' })
+  }
   return (
     <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 84 }}>
       {data.map((d, i) => (
         <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, height: '100%', justifyContent: 'flex-end' }}>
-          <div style={{ width: '100%', borderRadius: '4px 4px 0 0', backgroundColor: '#5C8A2E', height: `${Math.max(Math.round((d.count / max) * 68), d.count > 0 ? 3 : 0)}px`, transition: 'height 0.3s' }} title={`${d.count} orders`} />
-          <span style={{ fontSize: 9, color: '#94a3b8' }}>{labels[i]}</span>
+          <div style={{ width: '100%', borderRadius: '4px 4px 0 0', backgroundColor: '#5C8A2E', height: `${Math.max(Math.round((d.count / max) * 68), d.count > 0 ? 3 : 0)}px`, transition: 'height 0.3s' }} title={t('admin.overview.ordersTooltip', { count: d.count })} />
+          <span style={{ fontSize: 9, color: '#94a3b8' }}>{label(i)}</span>
         </div>
       ))}
     </div>
@@ -309,6 +318,7 @@ type VFilter = 'all' | 'pending' | 'active' | 'suspended' | 'rejected'
 type VAction = 'approve' | 'reject' | 'suspend' | 'reactivate'
 
 function VendorsTab() {
+  const { t } = useTranslation()
   const [vendors, setVendors] = useState<Vendor[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -318,7 +328,6 @@ function VendorsTab() {
   const [modal, setModal] = useState<{ id: string; action: VAction; vendor: Vendor } | null>(null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
-  const toast = useToast()
   const LIMIT = 20
 
   const load = useCallback(async () => {
@@ -327,9 +336,9 @@ function VendorsTab() {
       const d = await adminApi.getVendors({ search, status: filter === 'all' ? undefined : filter, page, limit: LIMIT })
       setVendors(d.vendors)
       setTotal(d.total)
-    } catch { toast.error('Failed to load vendors') }
+    } catch { toast.error(t('admin.vendors.loadFailed')) }
     finally { setLoading(false) }
-  }, [search, filter, page])
+  }, [search, filter, page, t])
 
   useEffect(() => { setPage(1) }, [search, filter])
   useEffect(() => { load() }, [load])
@@ -344,23 +353,19 @@ function VendorsTab() {
     try {
       const statusMap: Record<VAction, string> = { approve: 'active', reject: 'rejected', suspend: 'suspended', reactivate: 'active' }
       await adminApi.updateVendorStatus(modal.id, statusMap[modal.action], reason.trim() || undefined)
-      const labels: Record<VAction, string> = { approve: 'Vendor approved', reject: 'Vendor rejected', suspend: 'Vendor suspended', reactivate: 'Vendor reactivated' }
-      toast.success(labels[modal.action])
+      toast.success(t(`admin.vendors.done.${modal.action}`))
       setModal(null)
       load()
-    } catch { toast.error('Action failed — please try again') }
+    } catch { toast.error(t('admin.actionFailed')) }
     finally { setBusy(false) }
   }
 
   const stripeColor: Record<VAction, string> = { approve: '#5C8A2E', reject: '#dc2626', suspend: '#f59e0b', reactivate: '#5C8A2E' }
-  const FILTERS: { key: VFilter; label: string }[] = [
-    { key: 'all', label: 'All' }, { key: 'pending', label: 'Pending' }, { key: 'active', label: 'Active' },
-    { key: 'rejected', label: 'Rejected' }, { key: 'suspended', label: 'Suspended' },
-  ]
+  const FILTERS: VFilter[] = ['all', 'pending', 'active', 'rejected', 'suspended']
 
   return (
     <div>
-      <Modal open={!!modal} onClose={() => setModal(null)} title={modal ? `${modal.action.charAt(0).toUpperCase()}${modal.action.slice(1)} Vendor` : ''} stripe={modal ? stripeColor[modal.action] : '#5C8A2E'}>
+      <Modal open={!!modal} onClose={() => setModal(null)} title={modal ? t(`admin.vendors.title.${modal.action}`) : ''} stripe={modal ? stripeColor[modal.action] : '#5C8A2E'}>
         {modal && (
           <>
             <div style={{ backgroundColor: '#f8fafc', borderRadius: 10, padding: '12px 14px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -375,27 +380,26 @@ function VendorsTab() {
               <StatusBadge s={modal.vendor.status} />
             </div>
 
-            {modal.action === 'approve' && <p style={{ fontSize: 13, color: '#475569', marginBottom: 16 }}>Approving this vendor will set their status to <strong>Active</strong> and allow them to list products.</p>}
-            {modal.action === 'reactivate' && <p style={{ fontSize: 13, color: '#475569', marginBottom: 16 }}>This will restore the vendor to <strong>Active</strong> status and re-enable their store.</p>}
+            {(modal.action === 'approve' || modal.action === 'reactivate') && <p style={{ fontSize: 13, color: '#475569', marginBottom: 16 }}>{t(`admin.vendors.info.${modal.action}`)}</p>}
 
             {needsReason && (
               <div style={{ marginBottom: 16 }}>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#374151', marginBottom: 6 }}>
-                  Reason <span style={{ color: '#dc2626' }}>*</span>
+                  {t('admin.reason')} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
                 <textarea value={reason} onChange={e => setReason(e.target.value)} rows={3} autoFocus
-                  placeholder={`Explain why you are ${modal.action}ing this vendor...`}
+                  placeholder={t('admin.vendors.reasonPlaceholder')}
                   style={{ width: '100%', border: '1.5px solid #e2e8f0', borderRadius: 8, padding: '9px 12px', fontSize: 13, resize: 'vertical', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }}
                   onFocus={e => (e.target.style.borderColor = '#5C8A2E')} onBlur={e => (e.target.style.borderColor = '#e2e8f0')}
                 />
-                {!reason.trim() && <p style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>Reason is required</p>}
+                {!reason.trim() && <p style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>{t('admin.reasonRequired')}</p>}
               </div>
             )}
 
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', paddingTop: 4 }}>
-              <Btn v="ghost" onClick={() => setModal(null)}>Cancel</Btn>
+              <Btn v="ghost" onClick={() => setModal(null)}>{t('common.cancel')}</Btn>
               <Btn v={modal.action === 'approve' || modal.action === 'reactivate' ? 'primary' : 'danger'} onClick={doAction} disabled={busy || (needsReason && !reason.trim())}>
-                {busy ? 'Processing…' : `Confirm ${modal.action.charAt(0).toUpperCase()}${modal.action.slice(1)}`}
+                {busy ? t('admin.processing') : t(`admin.vendors.confirm.${modal.action}`)}
               </Btn>
             </div>
           </>
@@ -406,17 +410,17 @@ function VendorsTab() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', gap: 2, backgroundColor: '#f8fafc', borderRadius: 10, padding: 4 }}>
             {FILTERS.map(f => (
-              <button key={f.key} onClick={() => setFilter(f.key)} style={{ padding: '5px 13px', borderRadius: 8, border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', backgroundColor: filter === f.key ? '#5C8A2E' : 'transparent', color: filter === f.key ? '#fff' : '#64748b', transition: 'all 0.15s' }}>{f.label}</button>
+              <button key={f} onClick={() => setFilter(f)} style={{ padding: '5px 13px', borderRadius: 8, border: 'none', fontSize: 12, fontWeight: 700, cursor: 'pointer', backgroundColor: filter === f ? '#5C8A2E' : 'transparent', color: filter === f ? '#fff' : '#64748b', transition: 'all 0.15s' }}>{f === 'all' ? t('admin.all') : t(`admin.status.${f}`)}</button>
             ))}
           </div>
-          <Input value={search} onChange={setSearch} placeholder="Search vendors…" style={{ flex: 1, minWidth: 180 }} />
-          <span style={{ fontSize: 12, color: '#94a3b8', marginLeft: 'auto' }}>{total} vendor{total !== 1 ? 's' : ''}</span>
+          <Input value={search} onChange={setSearch} placeholder={t('admin.vendors.search')} style={{ flex: 1, minWidth: 180 }} />
+          <span style={{ fontSize: 12, color: '#94a3b8', marginInlineStart: 'auto' }}>{t('admin.vendors.count', { count: total })}</span>
         </div>
 
-        {loading ? <Spin /> : vendors.length === 0 ? <Empty icon="🏪" title="No vendors found" sub="Try different filters" /> : (
+        {loading ? <Spin /> : vendors.length === 0 ? <Empty icon="🏪" title={t('admin.vendors.empty')} sub={t('admin.tryFilters')} /> : (
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead><tr>{['Vendor','Email','Products','Orders','Revenue','Status','Joined','Actions'].map(c => <Th key={c} c={c} />)}</tr></thead>
+              <thead><tr>{['vendor','email','products','orders','revenue','status','joined','actions'].map(c => <Th key={c} c={t(`admin.cols.${c}`)} />)}</tr></thead>
               <tbody>
                 {vendors.map(v => (
                   <tr key={v.id} onMouseEnter={e => (e.currentTarget.style.backgroundColor = '#fafafa')} onMouseLeave={e => (e.currentTarget.style.backgroundColor = '')}>
@@ -438,9 +442,9 @@ function VendorsTab() {
                     <Td style={{ color: '#94a3b8', fontSize: 12 }}>{v.joinedAt ? new Date(v.joinedAt).toLocaleDateString() : '—'}</Td>
                     <Td>
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'nowrap' }}>
-                        {v.status === 'PENDING' && <><Btn v="success" onClick={() => openModal(v, 'approve')} sm>Approve</Btn><Btn v="danger" onClick={() => openModal(v, 'reject')} sm>Reject</Btn></>}
-                        {v.status === 'ACTIVE' && <Btn v="warn" onClick={() => openModal(v, 'suspend')} sm>Suspend</Btn>}
-                        {(v.status === 'SUSPENDED' || v.status === 'REJECTED') && <Btn v="success" onClick={() => openModal(v, 'reactivate')} sm>Reactivate</Btn>}
+                        {v.status === 'PENDING' && <><Btn v="success" onClick={() => openModal(v, 'approve')} sm>{t('admin.approve')}</Btn><Btn v="danger" onClick={() => openModal(v, 'reject')} sm>{t('admin.reject')}</Btn></>}
+                        {v.status === 'ACTIVE' && <Btn v="warn" onClick={() => openModal(v, 'suspend')} sm>{t('admin.suspend')}</Btn>}
+                        {(v.status === 'SUSPENDED' || v.status === 'REJECTED') && <Btn v="success" onClick={() => openModal(v, 'reactivate')} sm>{t('admin.reactivate')}</Btn>}
                       </div>
                     </Td>
                   </tr>
@@ -457,13 +461,13 @@ function VendorsTab() {
 
 // ─── Products Tab ─────────────────────────────────────────────────────────────
 function ProductsTab() {
+  const { t } = useTranslation()
   const [products, setProducts] = useState<Product[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [statusFilter, setStatusFilter] = useState('')
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
-  const toast = useToast()
   const LIMIT = 20
 
   const load = useCallback(async () => {
@@ -471,9 +475,9 @@ function ProductsTab() {
     try {
       const d = await adminApi.getProducts({ status: statusFilter || undefined, search, page, limit: LIMIT })
       setProducts(d.products); setTotal(d.total)
-    } catch { toast.error('Failed to load products') }
+    } catch { toast.error(t('admin.products.loadFailed')) }
     finally { setLoading(false) }
-  }, [statusFilter, search, page])
+  }, [statusFilter, search, page, t])
 
   useEffect(() => { setPage(1) }, [statusFilter, search])
   useEffect(() => { load() }, [load])
@@ -481,28 +485,28 @@ function ProductsTab() {
   const toggleSuspend = async (p: Product) => {
     try {
       await adminApi.updateProductStatus(p.id, p.status === 'INACTIVE' ? 'unsuspended' : 'suspended')
-      toast.success(p.status === 'INACTIVE' ? 'Product unsuspended' : 'Product suspended')
+      toast.success(t(p.status === 'INACTIVE' ? 'admin.products.unsuspended' : 'admin.products.suspended'))
       load()
-    } catch { toast.error('Failed to update product') }
+    } catch { toast.error(t('admin.products.updateFailed')) }
   }
 
   return (
     <Card>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
-        <Input value={search} onChange={setSearch} placeholder="Search products…" style={{ width: 200 }} />
+        <Input value={search} onChange={setSearch} placeholder={t('admin.products.search')} style={{ width: 200 }} />
         <Sel value={statusFilter} onChange={setStatusFilter}>
-          <option value="">All statuses</option>
-          <option value="ACTIVE">Active</option>
-          <option value="INACTIVE">Suspended / Inactive</option>
-          <option value="DRAFT">Draft</option>
+          <option value="">{t('admin.allStatuses')}</option>
+          <option value="ACTIVE">{t('admin.status.active')}</option>
+          <option value="INACTIVE">{t('admin.products.inactiveFilter')}</option>
+          <option value="DRAFT">{t('admin.status.draft')}</option>
         </Sel>
-        <span style={{ fontSize: 12, color: '#94a3b8', marginLeft: 'auto' }}>{total} products</span>
+        <span style={{ fontSize: 12, color: '#94a3b8', marginInlineStart: 'auto' }}>{t('admin.products.count', { count: total })}</span>
       </div>
 
-      {loading ? <Spin /> : products.length === 0 ? <Empty icon="📦" title="No products found" sub="Try different filters" /> : (
+      {loading ? <Spin /> : products.length === 0 ? <Empty icon="📦" title={t('admin.products.empty')} sub={t('admin.tryFilters')} /> : (
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr>{['Product','Vendor','Price','Stock','Sold','Status','Actions'].map(c => <Th key={c} c={c} />)}</tr></thead>
+            <thead><tr>{['product','vendor','price','stock','sold','status','actions'].map(c => <Th key={c} c={t(`admin.cols.${c}`)} />)}</tr></thead>
             <tbody>
               {products.map(p => (
                 <tr key={p.id} onMouseEnter={e => (e.currentTarget.style.backgroundColor = '#fafafa')} onMouseLeave={e => (e.currentTarget.style.backgroundColor = '')}>
@@ -519,8 +523,8 @@ function ProductsTab() {
                   <Td>{p.totalSold ?? 0}</Td>
                   <Td><StatusBadge s={p.status} /></Td>
                   <Td>
-                    {p.status === 'INACTIVE' ? <Btn v="success" onClick={() => toggleSuspend(p)} sm>Unsuspend</Btn>
-                      : p.status === 'ACTIVE' ? <Btn v="danger" onClick={() => toggleSuspend(p)} sm>Suspend</Btn>
+                    {p.status === 'INACTIVE' ? <Btn v="success" onClick={() => toggleSuspend(p)} sm>{t('admin.unsuspend')}</Btn>
+                      : p.status === 'ACTIVE' ? <Btn v="danger" onClick={() => toggleSuspend(p)} sm>{t('admin.suspend')}</Btn>
                       : null}
                   </Td>
                 </tr>
@@ -538,6 +542,7 @@ function ProductsTab() {
 const ORDER_STATUSES = ['pending','confirmed','processing','shipped','delivered','cancelled','refunded']
 
 function OrdersTab() {
+  const { t } = useTranslation()
   const [orders, setOrders] = useState<Order[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -545,7 +550,6 @@ function OrdersTab() {
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState<string | null>(null)
-  const toast = useToast()
   const LIMIT = 20
 
   const load = useCallback(async () => {
@@ -553,9 +557,9 @@ function OrdersTab() {
     try {
       const d = await adminApi.getOrders({ status: statusFilter || undefined, search, page, limit: LIMIT })
       setOrders(d.orders); setTotal(d.total)
-    } catch { toast.error('Failed to load orders') }
+    } catch { toast.error(t('admin.orders.loadFailed')) }
     finally { setLoading(false) }
-  }, [statusFilter, search, page])
+  }, [statusFilter, search, page, t])
 
   useEffect(() => { setPage(1) }, [statusFilter, search])
   useEffect(() => { load() }, [load])
@@ -565,26 +569,26 @@ function OrdersTab() {
     try {
       await adminApi.updateOrderStatus(id, status)
       setOrders(prev => prev.map(o => o.id === id ? { ...o, status: status.toUpperCase() } : o))
-      toast.success('Order status updated')
-    } catch { toast.error('Failed to update order') }
+      toast.success(t('admin.orders.updated'))
+    } catch { toast.error(t('admin.orders.updateFailed')) }
     finally { setUpdating(null) }
   }
 
   return (
     <Card>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
-        <Input value={search} onChange={setSearch} placeholder="Search order # or customer…" style={{ width: 220 }} />
+        <Input value={search} onChange={setSearch} placeholder={t('admin.orders.search')} style={{ width: 220 }} />
         <Sel value={statusFilter} onChange={setStatusFilter}>
-          <option value="">All statuses</option>
-          {ORDER_STATUSES.map(s => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
+          <option value="">{t('admin.allStatuses')}</option>
+          {ORDER_STATUSES.map(s => <option key={s} value={s}>{t(`admin.status.${s}`)}</option>)}
         </Sel>
-        <span style={{ fontSize: 12, color: '#94a3b8', marginLeft: 'auto' }}>{total} orders</span>
+        <span style={{ fontSize: 12, color: '#94a3b8', marginInlineStart: 'auto' }}>{t('admin.orders.count', { count: total })}</span>
       </div>
 
-      {loading ? <Spin /> : orders.length === 0 ? <Empty icon="🛍️" title="No orders found" sub="Orders appear here once customers start purchasing" /> : (
+      {loading ? <Spin /> : orders.length === 0 ? <Empty icon="🛍️" title={t('admin.orders.empty')} sub={t('admin.orders.emptySub')} /> : (
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr>{['Order #','Customer','Vendor','Total','Payment','Status','Date','Change'].map(c => <Th key={c} c={c} />)}</tr></thead>
+            <thead><tr>{['orderNumber','customer','vendor','total','payment','status','date','change'].map(c => <Th key={c} c={t(`admin.cols.${c}`)} />)}</tr></thead>
             <tbody>
               {orders.map(o => (
                 <tr key={o.id} onMouseEnter={e => (e.currentTarget.style.backgroundColor = '#fafafa')} onMouseLeave={e => (e.currentTarget.style.backgroundColor = '')}>
@@ -598,7 +602,7 @@ function OrdersTab() {
                   <Td>
                     <select disabled={updating === o.id} value={o.status.toLowerCase()} onChange={e => changeStatus(o.id, e.target.value)}
                       style={{ border: '1.5px solid #e2e8f0', borderRadius: 6, padding: '4px 8px', fontSize: 12, outline: 'none', opacity: updating === o.id ? 0.5 : 1, cursor: updating === o.id ? 'default' : 'pointer', fontFamily: 'inherit' }}>
-                      {ORDER_STATUSES.map(s => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
+                      {ORDER_STATUSES.map(s => <option key={s} value={s}>{t(`admin.status.${s}`)}</option>)}
                     </select>
                   </Td>
                 </tr>
@@ -614,42 +618,42 @@ function OrdersTab() {
 
 // ─── Subscriptions Tab ────────────────────────────────────────────────────────
 function SubscriptionsTab() {
+  const { t } = useTranslation()
   const [subs, setSubs] = useState<AdminSubscription[]>([])
   const [statusFilter, setStatusFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState<string | null>(null)
   const [noteModal, setNoteModal] = useState<{ id: string; note: string } | null>(null)
-  const toast = useToast()
 
   const load = useCallback(async () => {
     setLoading(true)
     try { setSubs(await adminApi.getSubscriptions({ status: statusFilter || undefined })) }
-    catch { toast.error('Failed to load subscriptions') }
+    catch { toast.error(t('admin.subs.loadFailed')) }
     finally { setLoading(false) }
-  }, [statusFilter])
+  }, [statusFilter, t])
   useEffect(() => { load() }, [load])
 
   const doUpdate = async (id: string, status: string, adminNote?: string) => {
     setUpdating(id)
     try {
       await adminApi.updateSubscriptionStatus(id, status, adminNote)
-      toast.success(`Subscription ${status}`)
+      toast.success(t(`admin.subs.done.${status}`, { defaultValue: t('admin.subs.updated') }))
       setNoteModal(null); load()
-    } catch { toast.error('Failed to update subscription') }
+    } catch { toast.error(t('admin.subs.updateFailed')) }
     finally { setUpdating(null) }
   }
 
   return (
     <div>
-      <Modal open={!!noteModal} onClose={() => setNoteModal(null)} title="Reject Subscription" stripe="#dc2626">
+      <Modal open={!!noteModal} onClose={() => setNoteModal(null)} title={t('admin.subs.rejectTitle')} stripe="#dc2626">
         {noteModal && (
           <>
             <textarea value={noteModal.note} onChange={e => setNoteModal({ ...noteModal, note: e.target.value })} rows={3}
-              placeholder="Reason for rejection…"
+              placeholder={t('admin.subs.rejectPlaceholder')}
               style={{ width: '100%', border: '1.5px solid #e2e8f0', borderRadius: 8, padding: '9px 12px', fontSize: 13, resize: 'none', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box', marginBottom: 14 }} />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <Btn v="ghost" onClick={() => setNoteModal(null)}>Cancel</Btn>
-              <Btn v="danger" onClick={() => doUpdate(noteModal.id, 'cancelled', noteModal.note)} disabled={updating === noteModal.id}>Confirm Reject</Btn>
+              <Btn v="ghost" onClick={() => setNoteModal(null)}>{t('common.cancel')}</Btn>
+              <Btn v="danger" onClick={() => doUpdate(noteModal.id, 'cancelled', noteModal.note)} disabled={updating === noteModal.id}>{t('admin.subs.confirmReject')}</Btn>
             </div>
           </>
         )}
@@ -657,41 +661,42 @@ function SubscriptionsTab() {
 
       <Card>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
-          <span style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>Vendor Subscriptions ({subs.length})</span>
+          <span style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>{t('admin.subs.title', { count: subs.length })}</span>
           <Sel value={statusFilter} onChange={setStatusFilter}>
-            <option value="">All statuses</option>
-            <option value="pending_payment">Pending Payment</option>
-            <option value="active">Active</option>
-            <option value="expired">Expired</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="">{t('admin.allStatuses')}</option>
+            {['pending_payment', 'active', 'expired', 'cancelled'].map(s => <option key={s} value={s}>{t(`admin.status.${s}`)}</option>)}
           </Sel>
         </div>
 
-        {loading ? <Spin /> : subs.length === 0 ? <Empty icon="💳" title="No subscriptions found" /> : (
+        {loading ? <Spin /> : subs.length === 0 ? <Empty icon="💳" title={t('admin.subs.empty')} /> : (
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead><tr>{['Store','Plan','Amount','Payment','Status','Period','Proof','Actions'].map(c => <Th key={c} c={c} />)}</tr></thead>
+              <thead><tr>{['store','plan','amount','payment','status','period','proof','actions'].map(c => <Th key={c} c={t(`admin.cols.${c}`)} />)}</tr></thead>
               <tbody>
                 {subs.map(sub => (
                   <tr key={sub.id} onMouseEnter={e => (e.currentTarget.style.backgroundColor = '#fafafa')} onMouseLeave={e => (e.currentTarget.style.backgroundColor = '')}>
                     <Td style={{ fontWeight: 700, color: '#0f172a' }}>{sub.vendor?.store_name || '—'}</Td>
-                    <Td style={{ textTransform: 'capitalize', fontWeight: 600 }}>{sub.plan}</Td>
+                    <Td style={{ fontWeight: 600 }}>{t(`subscription.plans.${sub.plan}`, { defaultValue: sub.plan })}</Td>
                     <Td style={{ fontWeight: 700, color: '#2D4A1E' }}>${sub.amount}</Td>
-                    <Td style={{ color: '#64748b', textTransform: 'capitalize' }}>{sub.payment_method?.replace(/_/g, ' ') || '—'}</Td>
+                    <Td style={{ color: '#64748b' }}>{sub.payment_method ? t(`admin.subs.method.${sub.payment_method}`, { defaultValue: sub.payment_method.replace(/_/g, ' ') }) : '—'}</Td>
                     <Td><StatusBadge s={sub.status} /></Td>
                     <Td style={{ fontSize: 11, color: '#94a3b8' }}>
-                      <div>{sub.start_date ? new Date(sub.start_date).toLocaleDateString() : 'Not started'}</div>
-                      {sub.end_date && <div>→ {new Date(sub.end_date).toLocaleDateString()}</div>}
+                      <div>{sub.start_date ? new Date(sub.start_date).toLocaleDateString() : t('admin.subs.notStarted')}</div>
+                      {sub.end_date && <div>– {new Date(sub.end_date).toLocaleDateString()}</div>}
                     </Td>
-                    <Td>{sub.payment_proof ? <a href={sub.payment_proof} target="_blank" rel="noopener noreferrer" style={{ color: '#5C8A2E', fontWeight: 600, fontSize: 12 }}>View ↗</a> : <span style={{ color: '#cbd5e1' }}>—</span>}</Td>
+                    <Td style={{ maxWidth: 220 }}>
+                      {sub.payment_proof ? <a href={sub.payment_proof} target="_blank" rel="noopener noreferrer" style={{ color: '#5C8A2E', fontWeight: 600, fontSize: 12 }}>{t('admin.subs.viewReceipt')} ↗</a>
+                        : sub.shipping_address ? <span style={{ fontSize: 12, color: '#475569', whiteSpace: 'normal' }}>📍 {sub.shipping_address}</span>
+                        : <span style={{ color: '#cbd5e1' }}>—</span>}
+                    </Td>
                     <Td>
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'nowrap' }}>
                         {sub.status === 'pending_payment' && <>
-                          <Btn v="success" onClick={() => doUpdate(sub.id, 'active')} disabled={updating === sub.id} sm>Approve</Btn>
-                          <Btn v="danger" onClick={() => setNoteModal({ id: sub.id, note: '' })} disabled={updating === sub.id} sm>Reject</Btn>
+                          <Btn v="success" onClick={() => doUpdate(sub.id, 'active')} disabled={updating === sub.id} sm>{t('admin.approve')}</Btn>
+                          <Btn v="danger" onClick={() => setNoteModal({ id: sub.id, note: '' })} disabled={updating === sub.id} sm>{t('admin.reject')}</Btn>
                         </>}
-                        {sub.status === 'active' && <Btn v="ghost" onClick={() => doUpdate(sub.id, 'cancelled')} disabled={updating === sub.id} sm>Cancel</Btn>}
-                        {(sub.status === 'expired' || sub.status === 'cancelled') && <Btn v="success" onClick={() => doUpdate(sub.id, 'active')} disabled={updating === sub.id} sm>Reactivate</Btn>}
+                        {sub.status === 'active' && <Btn v="ghost" onClick={() => doUpdate(sub.id, 'cancelled')} disabled={updating === sub.id} sm>{t('admin.subs.cancelSub')}</Btn>}
+                        {(sub.status === 'expired' || sub.status === 'cancelled') && <Btn v="success" onClick={() => doUpdate(sub.id, 'active')} disabled={updating === sub.id} sm>{t('admin.reactivate')}</Btn>}
                       </div>
                     </Td>
                   </tr>
@@ -706,7 +711,10 @@ function SubscriptionsTab() {
 }
 
 // ─── Users Tab ────────────────────────────────────────────────────────────────
+const ROLES = ['customer', 'vendor', 'admin'] as const
+
 function UsersTab() {
+  const { t } = useTranslation()
   const [users, setUsers] = useState<AdminUser[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -714,7 +722,6 @@ function UsersTab() {
   const [roleFilter, setRoleFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState<string | null>(null)
-  const toast = useToast()
   const LIMIT = 20
 
   const load = useCallback(async () => {
@@ -722,9 +729,9 @@ function UsersTab() {
     try {
       const d = await adminApi.getUsers({ search, role: roleFilter || undefined, page, limit: LIMIT })
       setUsers(d.users); setTotal(d.total)
-    } catch { toast.error('Failed to load users') }
+    } catch { toast.error(t('admin.users.loadFailed')) }
     finally { setLoading(false) }
-  }, [search, roleFilter, page])
+  }, [search, roleFilter, page, t])
 
   useEffect(() => { setPage(1) }, [search, roleFilter])
   useEffect(() => { load() }, [load])
@@ -734,28 +741,26 @@ function UsersTab() {
     try {
       await adminApi.updateUserRole(userId, role)
       setUsers(prev => prev.map(u => u.id === userId ? { ...u, role } : u))
-      toast.success('Role updated')
-    } catch { toast.error('Failed to update role') }
+      toast.success(t('admin.users.roleUpdated'))
+    } catch { toast.error(t('admin.users.roleFailed')) }
     finally { setUpdating(null) }
   }
 
   return (
     <Card>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
-        <Input value={search} onChange={setSearch} placeholder="Search users…" style={{ width: 220 }} />
+        <Input value={search} onChange={setSearch} placeholder={t('admin.users.search')} style={{ width: 220 }} />
         <Sel value={roleFilter} onChange={setRoleFilter}>
-          <option value="">All roles</option>
-          <option value="customer">Customer</option>
-          <option value="vendor">Vendor</option>
-          <option value="admin">Admin</option>
+          <option value="">{t('admin.users.allRoles')}</option>
+          {ROLES.map(r => <option key={r} value={r}>{t(`admin.status.${r}`)}</option>)}
         </Sel>
-        <span style={{ fontSize: 12, color: '#94a3b8', marginLeft: 'auto' }}>{total} users</span>
+        <span style={{ fontSize: 12, color: '#94a3b8', marginInlineStart: 'auto' }}>{t('admin.users.count', { count: total })}</span>
       </div>
 
-      {loading ? <Spin /> : users.length === 0 ? <Empty icon="👥" title="No users found" sub="Try a different search" /> : (
+      {loading ? <Spin /> : users.length === 0 ? <Empty icon="👥" title={t('admin.users.empty')} sub={t('admin.users.emptySub')} /> : (
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr>{['Name','Email','Role','Store','Joined','Change Role'].map(c => <Th key={c} c={c} />)}</tr></thead>
+            <thead><tr>{['name','email','role','store','joined','changeRole'].map(c => <Th key={c} c={t(`admin.cols.${c}`)} />)}</tr></thead>
             <tbody>
               {users.map(u => (
                 <tr key={u.id} onMouseEnter={e => (e.currentTarget.style.backgroundColor = '#fafafa')} onMouseLeave={e => (e.currentTarget.style.backgroundColor = '')}>
@@ -767,9 +772,7 @@ function UsersTab() {
                   <Td>
                     <select value={u.role} disabled={updating === u.id} onChange={e => changeRole(u.id, e.target.value as 'admin' | 'vendor' | 'customer')}
                       style={{ border: '1.5px solid #e2e8f0', borderRadius: 6, padding: '4px 8px', fontSize: 12, outline: 'none', opacity: updating === u.id ? 0.5 : 1, cursor: updating === u.id ? 'default' : 'pointer', fontFamily: 'inherit' }}>
-                      <option value="customer">Customer</option>
-                      <option value="vendor">Vendor</option>
-                      <option value="admin">Admin</option>
+                      {ROLES.map(r => <option key={r} value={r}>{t(`admin.status.${r}`)}</option>)}
                     </select>
                   </Td>
                 </tr>
@@ -788,16 +791,16 @@ const ACTION_ICONS: Record<string, string> = {
   VENDOR_APPROVED: '✅', VENDOR_REJECTED: '❌', VENDOR_SUSPENDED: '🚫', VENDOR_REACTIVATED: '🔄',
   PRODUCT_SUSPENDED: '📦', PRODUCT_UNSUSPENDED: '📦', ORDER_STATUS_CHANGED: '📋',
   USER_ROLE_CHANGED: '👤', SUBSCRIPTION_APPROVED: '💳', SUBSCRIPTION_REJECTED: '💳',
-  SUBSCRIPTION_CANCELLED: '💳', SETTINGS_UPDATED: '⚙️', ADMIN_LOGIN: '🔐',
+  SUBSCRIPTION_CANCELLED: '💳', SETTINGS_UPDATED: '⚙️', ADMIN_LOGIN: '🔐', REVIEW_DELETED: '⭐',
 }
 
 function AuditTab() {
+  const { t } = useTranslation()
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [targetFilter, setTargetFilter] = useState('')
   const [loading, setLoading] = useState(true)
-  const toast = useToast()
   const LIMIT = 30
 
   const load = useCallback(async () => {
@@ -805,9 +808,9 @@ function AuditTab() {
     try {
       const d = await adminApi.getAuditLogs({ targetType: targetFilter || undefined, page, limit: LIMIT })
       setLogs(d.logs); setTotal(d.total)
-    } catch { toast.error('Failed to load audit logs') }
+    } catch { toast.error(t('admin.audit.loadFailed')) }
     finally { setLoading(false) }
-  }, [targetFilter, page])
+  }, [targetFilter, page, t])
 
   useEffect(() => { setPage(1) }, [targetFilter])
   useEffect(() => { load() }, [load])
@@ -815,19 +818,15 @@ function AuditTab() {
   return (
     <Card>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
-        <span style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>Audit Log ({total})</span>
+        <span style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>{t('admin.audit.title', { count: total })}</span>
         <Sel value={targetFilter} onChange={setTargetFilter}>
-          <option value="">All types</option>
-          <option value="vendor">Vendors</option>
-          <option value="product">Products</option>
-          <option value="order">Orders</option>
-          <option value="settings">Settings</option>
-          <option value="subscription">Subscriptions</option>
+          <option value="">{t('admin.audit.allTypes')}</option>
+          {['vendor', 'product', 'order', 'settings', 'subscription', 'review'].map(k => <option key={k} value={k}>{t(`admin.audit.types.${k}`)}</option>)}
         </Sel>
       </div>
 
       {loading ? <Spin /> : logs.length === 0 ? (
-        <Empty icon="📋" title="No audit logs yet" sub="Admin actions will be recorded here automatically" />
+        <Empty icon="📋" title={t('admin.audit.empty')} sub={t('admin.audit.emptySub')} />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {logs.map(log => (
@@ -836,14 +835,14 @@ function AuditTab() {
               <span style={{ fontSize: 18, flexShrink: 0, marginTop: 2 }}>{ACTION_ICONS[log.action] ?? '📝'}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ fontSize: 13, color: '#0f172a', margin: 0 }}>
-                  <span style={{ fontFamily: 'monospace', backgroundColor: '#e2e8f0', padding: '1px 6px', borderRadius: 4, fontSize: 11, fontWeight: 700, color: '#475569' }}>{log.action.replace(/_/g, ' ')}</span>
-                  {' on '}
+                  <span style={{ fontFamily: 'monospace', backgroundColor: '#e2e8f0', padding: '1px 6px', borderRadius: 4, fontSize: 11, fontWeight: 700, color: '#475569' }}>{t(`admin.audit.actions.${log.action}`, { defaultValue: log.action.replace(/_/g, ' ') })}</span>
+                  {` ${t('admin.audit.on')} `}
                   <span style={{ fontWeight: 700 }}>{log.targetName}</span>
                   {log.details && (log.details as Record<string, string>).reason && (
-                    <span style={{ color: '#64748b' }}> — "{(log.details as Record<string, string>).reason}"</span>
+                    <span style={{ color: '#64748b' }}> — «{(log.details as Record<string, string>).reason}»</span>
                   )}
                 </p>
-                {log.ipAddress && <p style={{ fontSize: 11, color: '#94a3b8', margin: '3px 0 0' }}>IP: {log.ipAddress}</p>}
+                {log.ipAddress && <p style={{ fontSize: 11, color: '#94a3b8', margin: '3px 0 0' }} dir="ltr">IP: {log.ipAddress}</p>}
               </div>
               <p style={{ fontSize: 11, color: '#94a3b8', whiteSpace: 'nowrap', flexShrink: 0 }}>{new Date(log.createdAt).toLocaleString()}</p>
             </div>
@@ -857,21 +856,43 @@ function AuditTab() {
 
 // ─── Settings Tab ─────────────────────────────────────────────────────────────
 function SettingsTab() {
+  const { t } = useTranslation()
   const [settings, setSettings] = useState<Omit<SiteSettings, 'id'>>({
     siteName: 'SouQna', currency: 'USD', commissionRate: 10, autoApproveVendors: false, maintenanceMode: false,
+    requireSubscription: false, wishMoneyNumber: null, omtNumber: null, contactEmail: null, contactPhone: null, contactAddress: null,
+  })
+  const text = (key: 'wishMoneyNumber' | 'omtNumber' | 'contactEmail' | 'contactPhone' | 'contactAddress') => ({
+    value: settings[key] ?? '',
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setSettings(s => ({ ...s, [key]: e.target.value })),
+    style: INP,
   })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const toast = useToast()
 
   useEffect(() => {
-    adminApi.getSettings().then(d => { if (d) setSettings({ siteName: d.siteName, currency: d.currency, commissionRate: d.commissionRate, autoApproveVendors: d.autoApproveVendors, maintenanceMode: d.maintenanceMode }) }).catch(() => {}).finally(() => setLoading(false))
+    adminApi.getSettings().then(d => {
+      if (!d) return
+      setSettings({
+        siteName: d.siteName, currency: d.currency, commissionRate: Number(d.commissionRate),
+        autoApproveVendors: d.autoApproveVendors, maintenanceMode: d.maintenanceMode,
+        requireSubscription: !!d.requireSubscription, wishMoneyNumber: d.wishMoneyNumber ?? null, omtNumber: d.omtNumber ?? null,
+        contactEmail: d.contactEmail ?? null, contactPhone: d.contactPhone ?? null, contactAddress: d.contactAddress ?? null,
+      })
+    }).catch(() => {}).finally(() => setLoading(false))
   }, [])
 
   const save = async () => {
     setSaving(true)
-    try { await adminApi.updateSettings(settings); toast.success('Settings saved successfully') }
-    catch { toast.error('Failed to save settings') }
+    try {
+      const clean = (v: string | null) => (v && v.trim() ? v.trim() : null)
+      await adminApi.updateSettings({
+        ...settings,
+        wishMoneyNumber: clean(settings.wishMoneyNumber), omtNumber: clean(settings.omtNumber),
+        contactEmail: clean(settings.contactEmail), contactPhone: clean(settings.contactPhone), contactAddress: clean(settings.contactAddress),
+      })
+      toast.success(t('admin.settings.saved'))
+    }
+    catch (err) { toast.error(err instanceof Error ? err.message : t('admin.settings.saveFailed')) }
     finally { setSaving(false) }
   }
 
@@ -879,29 +900,50 @@ function SettingsTab() {
 
   return (
     <Card style={{ maxWidth: 560 }}>
-      <h2 style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', marginBottom: 24 }}>Site Settings</h2>
+      <h2 style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', marginBottom: 24 }}>{t('admin.settings.title')}</h2>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-        <Field label="Site Name">
+        <Field label={t('admin.settings.siteName')}>
           <input value={settings.siteName} onChange={e => setSettings(s => ({ ...s, siteName: e.target.value }))} style={INP} />
         </Field>
-        <Field label="Currency">
+        <Field label={t('admin.settings.currency')}>
           <select value={settings.currency} onChange={e => setSettings(s => ({ ...s, currency: e.target.value }))} style={INP}>
-            <option value="USD">USD — US Dollar</option>
-            <option value="LBP">LBP — Lebanese Pound</option>
-            <option value="EUR">EUR — Euro</option>
+            {['USD', 'LBP', 'EUR'].map(c => <option key={c} value={c}>{c} — {t(`admin.settings.currencies.${c}`)}</option>)}
           </select>
         </Field>
-        <Field label="Commission Rate (%)" hint="Percentage taken from each vendor sale">
+        <Field label={t('admin.settings.commission')} hint={t('admin.settings.commissionHint')}>
           <input type="number" min={0} max={100} step={0.5} value={settings.commissionRate}
             onChange={e => setSettings(s => ({ ...s, commissionRate: Number(e.target.value) }))} style={INP} />
         </Field>
         <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Toggle label="Auto-Approve Vendors" desc="New vendor applications are approved automatically without admin review"
+          <Toggle label={t('admin.settings.autoApprove')} desc={t('admin.settings.autoApproveDesc')}
             checked={settings.autoApproveVendors} onChange={v => setSettings(s => ({ ...s, autoApproveVendors: v }))} />
-          <Toggle label="Maintenance Mode" desc="Show a maintenance notice to all non-admin visitors"
+          <Toggle label={t('admin.settings.maintenance')} desc={t('admin.settings.maintenanceDesc')}
             checked={settings.maintenanceMode} onChange={v => setSettings(s => ({ ...s, maintenanceMode: v }))} danger />
+          <Toggle label={t('admin.settings.requireSub')} desc={t('admin.settings.requireSubDesc')}
+            checked={settings.requireSubscription} onChange={v => setSettings(s => ({ ...s, requireSubscription: v }))} />
         </div>
-        <div><Btn v="primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save Settings'}</Btn></div>
+        <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <p style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', margin: 0 }}>{t('admin.settings.paymentsTitle')}</p>
+          <Field label={t('admin.settings.wish')} hint={t('admin.settings.wishHint')}>
+            <input {...text('wishMoneyNumber')} placeholder="+961 …" dir="ltr" />
+          </Field>
+          <Field label={t('admin.settings.omt')} hint={t('admin.settings.omtHint')}>
+            <input {...text('omtNumber')} dir="ltr" />
+          </Field>
+        </div>
+        <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <p style={{ fontSize: 13, fontWeight: 800, color: '#0f172a', margin: 0 }}>{t('admin.settings.contactTitle')}</p>
+          <Field label={t('admin.settings.contactEmail')} hint={t('admin.settings.contactEmailHint')}>
+            <input type="email" {...text('contactEmail')} dir="ltr" />
+          </Field>
+          <Field label={t('admin.settings.contactPhone')}>
+            <input {...text('contactPhone')} dir="ltr" />
+          </Field>
+          <Field label={t('admin.settings.address')}>
+            <input {...text('contactAddress')} />
+          </Field>
+        </div>
+        <div><Btn v="primary" onClick={save} disabled={saving}>{saving ? t('admin.settings.saving') : t('admin.settings.save')}</Btn></div>
       </div>
     </Card>
   )
@@ -926,8 +968,8 @@ function Toggle({ label, desc, checked, onChange, danger }: { label: string; des
         <p style={{ fontWeight: 700, fontSize: 13, color: danger && checked ? '#dc2626' : '#0f172a', margin: 0 }}>{label}</p>
         {desc && <p style={{ fontSize: 12, color: '#94a3b8', margin: '3px 0 0' }}>{desc}</p>}
       </div>
-      <button onClick={() => onChange(!checked)} style={{ width: 44, height: 24, borderRadius: 12, border: 'none', cursor: 'pointer', flexShrink: 0, backgroundColor: checked ? (danger ? '#dc2626' : '#5C8A2E') : '#e2e8f0', position: 'relative', transition: 'background 0.2s' }}>
-        <span style={{ position: 'absolute', top: 3, left: checked ? 23 : 3, width: 18, height: 18, borderRadius: '50%', backgroundColor: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
+      <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} style={{ width: 44, height: 24, borderRadius: 12, border: 'none', cursor: 'pointer', flexShrink: 0, backgroundColor: checked ? (danger ? '#dc2626' : '#5C8A2E') : '#e2e8f0', position: 'relative', transition: 'background 0.2s' }}>
+        <span style={{ position: 'absolute', top: 3, insetInlineStart: checked ? 23 : 3, width: 18, height: 18, borderRadius: '50%', backgroundColor: '#fff', transition: 'inset-inline-start 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
       </button>
     </div>
   )
@@ -935,20 +977,21 @@ function Toggle({ label, desc, checked, onChange, danger }: { label: string; des
 
 // ─── Sidebar Nav ──────────────────────────────────────────────────────────────
 type Tab = 'overview' | 'vendors' | 'products' | 'orders' | 'subscriptions' | 'users' | 'audit' | 'settings'
-const NAV: { key: Tab; icon: string; label: string }[] = [
-  { key: 'overview',      icon: '◈', label: 'Overview' },
-  { key: 'vendors',       icon: '🏪', label: 'Vendors' },
-  { key: 'products',      icon: '📦', label: 'Products' },
-  { key: 'orders',        icon: '🛍️', label: 'Orders' },
-  { key: 'subscriptions', icon: '💳', label: 'Subscriptions' },
-  { key: 'users',         icon: '👥', label: 'Users' },
-  { key: 'audit',         icon: '📋', label: 'Audit Log' },
-  { key: 'settings',      icon: '⚙️', label: 'Settings' },
+const NAV: { key: Tab; icon: string }[] = [
+  { key: 'overview',      icon: '◈' },
+  { key: 'vendors',       icon: '🏪' },
+  { key: 'products',      icon: '📦' },
+  { key: 'orders',        icon: '🛍️' },
+  { key: 'subscriptions', icon: '💳' },
+  { key: 'users',         icon: '👥' },
+  { key: 'audit',         icon: '📋' },
+  { key: 'settings',      icon: '⚙️' },
 ]
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 export default function AdminDashboard() {
   const navigate = useNavigate()
+  const { t, i18n } = useTranslation()
   const { user, loading: authLoading } = useAuthStore()
   const [tab, setTab] = useState<Tab>('overview')
   const [analytics, setAnalytics] = useState<Analytics | null>(null)
@@ -965,17 +1008,19 @@ export default function AdminDashboard() {
     }
   }, [user])
 
+  useEffect(() => { document.title = `${t('admin.panel')} | SouQna` }, [t])
+
   if (authLoading) return (
     <div style={{ minHeight: '100vh', backgroundColor: '#1A2E0A', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 16 }}>
       <div style={{ width: 36, height: 36, border: '3px solid rgba(200,216,168,0.15)', borderTop: '3px solid #C8D8A8', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
-      <p style={{ color: 'rgba(200,216,168,0.5)', fontSize: 14 }}>Loading admin panel…</p>
+      <p style={{ color: 'rgba(200,216,168,0.5)', fontSize: 14 }}>{t('admin.loadingPanel')}</p>
     </div>
   )
 
   if (!user) return (
     <div style={{ minHeight: '100vh', backgroundColor: '#1A2E0A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <p style={{ color: 'rgba(200,216,168,0.7)', fontSize: 16 }}>Redirecting…</p>
+      <p style={{ color: 'rgba(200,216,168,0.7)', fontSize: 16 }}>{t('admin.redirecting')}</p>
     </div>
   )
 
@@ -996,7 +1041,7 @@ export default function AdminDashboard() {
       {/* Sidebar */}
       <aside style={{
         width: 220, backgroundColor: '#1A2E0A', display: 'flex', flexDirection: 'column', flexShrink: 0,
-        position: 'fixed', top: 0, left: 0, bottom: 0, zIndex: 200,
+        position: 'fixed', top: 0, insetInlineStart: 0, bottom: 0, zIndex: 200,
         transform: sidebarOpen ? 'translateX(0)' : 'translateX(0)',
         transition: 'transform 0.25s',
       }}>
@@ -1005,7 +1050,7 @@ export default function AdminDashboard() {
             <div style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#5C8A2E', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16 }}>🛒</div>
             <div>
               <p style={{ color: '#C8D8A8', fontWeight: 800, fontSize: 15, margin: 0, letterSpacing: '-0.02em' }}>SouQna</p>
-              <p style={{ color: 'rgba(200,216,168,0.4)', fontSize: 10, margin: 0, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Admin Panel</p>
+              <p style={{ color: 'rgba(200,216,168,0.4)', fontSize: 10, margin: 0, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{t('admin.panel')}</p>
             </div>
           </div>
         </div>
@@ -1017,17 +1062,17 @@ export default function AdminDashboard() {
             return (
               <button key={n.key} onClick={() => { setTab(n.key); setSidebarOpen(false) }}
                 style={{
-                  width: '100%', textAlign: 'left', padding: '9px 12px', borderRadius: 10, border: 'none', fontSize: 13, cursor: 'pointer', marginBottom: 2,
+                  width: '100%', textAlign: 'start', padding: '9px 12px', borderRadius: 10, border: 'none', fontSize: 13, cursor: 'pointer', marginBottom: 2,
                   backgroundColor: active ? 'rgba(92,138,46,0.3)' : 'transparent',
                   color: active ? '#C8D8A8' : 'rgba(200,216,168,0.55)',
                   fontWeight: active ? 700 : 500, transition: 'all 0.15s', display: 'flex', alignItems: 'center', gap: 9,
-                  borderLeft: active ? '3px solid #5C8A2E' : '3px solid transparent',
+                  borderInlineStart: active ? '3px solid #5C8A2E' : '3px solid transparent',
                 }}
                 onMouseEnter={e => { if (!active) { e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.05)'; e.currentTarget.style.color = '#C8D8A8' } }}
                 onMouseLeave={e => { if (!active) { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = 'rgba(200,216,168,0.55)' } }}
               >
                 <span style={{ fontSize: 15 }}>{n.icon}</span>
-                <span style={{ flex: 1 }}>{n.label}</span>
+                <span style={{ flex: 1 }}>{t(`admin.nav.${n.key}`)}</span>
                 {showBadge && (
                   <span style={{ backgroundColor: '#f59e0b', color: '#fff', fontSize: 10, fontWeight: 800, borderRadius: 20, padding: '1px 6px', minWidth: 18, textAlign: 'center' }}>{showBadge}</span>
                 )}
@@ -1046,27 +1091,27 @@ export default function AdminDashboard() {
           <button onClick={() => navigate('/')}
             style={{ color: 'rgba(200,216,168,0.4)', fontSize: 12, background: 'none', border: 'none', cursor: 'pointer', padding: 0, transition: 'color 0.15s' }}
             onMouseEnter={e => (e.currentTarget.style.color = '#C8D8A8')} onMouseLeave={e => (e.currentTarget.style.color = 'rgba(200,216,168,0.4)')}>
-            ← Back to site
+            {i18n.dir() === 'rtl' ? '→' : '←'} {t('admin.backToSite')}
           </button>
         </div>
       </aside>
 
       {/* Main area */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', marginLeft: 220, minWidth: 0 }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', marginInlineStart: 220, minWidth: 0 }}>
         <header style={{ backgroundColor: '#fff', borderBottom: '1px solid #f1f5f9', padding: '0 24px', height: 56, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, position: 'sticky', top: 0, zIndex: 50 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <h1 style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', margin: 0, textTransform: 'capitalize' }}>
-              {NAV.find(n => n.key === tab)?.label ?? tab}
+            <h1 style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', margin: 0 }}>
+              {t(`admin.nav.${tab}`)}
             </h1>
             {tab === 'vendors' && analytics?.pendingVendors ? (
               <span style={{ backgroundColor: '#fef9c3', color: '#92400e', borderRadius: 20, padding: '2px 8px', fontSize: 11, fontWeight: 700 }}>
-                {analytics.pendingVendors} pending
+                {t('admin.pendingCount', { count: analytics.pendingVendors })}
               </span>
             ) : null}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <p style={{ fontSize: 12, color: '#94a3b8', margin: 0 }}>
-              {new Date().toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
+              {new Date().toLocaleDateString(i18n.language, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
             </p>
           </div>
         </header>

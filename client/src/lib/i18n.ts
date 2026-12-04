@@ -38,9 +38,10 @@ function applyDirection(lng: string) {
 applyDirection(i18n.language)
 i18n.on('languageChanged', applyDirection)
 
-export function toggleLanguage() {
+export function toggleLanguage(): Lang {
   const next: Lang = i18n.language?.startsWith('ar') ? 'en' : 'ar'
   i18n.changeLanguage(next)
+  return next
 }
 
 export default i18n

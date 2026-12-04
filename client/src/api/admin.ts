@@ -6,6 +6,9 @@ export interface Analytics {
   totalCustomers: number
   totalOrders: number
   totalRevenue: number
+  commissionRate?: number
+  deliveredRevenue?: number
+  platformCommission?: number
   ordersLast7Days: { day: string; count: number }[]
   revenueByMonth: { month: number; year: number; revenue: number }[]
   topVendors: { id: string; storeName: string; orderCount: number; productCount: number; revenue: number }[]
@@ -77,6 +80,7 @@ export interface AdminSubscription {
   start_date: string | null
   end_date: string | null
   payment_proof: string | null
+  shipping_address?: string | null
   admin_note: string | null
   created_at: string
   vendor: { store_name: string; slug: string; logo_url: string | null } | null
@@ -89,6 +93,12 @@ export interface SiteSettings {
   commissionRate: number
   autoApproveVendors: boolean
   maintenanceMode: boolean
+  requireSubscription: boolean
+  wishMoneyNumber: string | null
+  omtNumber: string | null
+  contactEmail: string | null
+  contactPhone: string | null
+  contactAddress: string | null
 }
 
 interface PaginatedParams {

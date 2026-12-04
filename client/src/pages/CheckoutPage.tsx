@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useCartStore } from '../store/cartStore'
+import { useAuthStore } from '../store/authStore'
 import { apiFetch } from '../lib/api'
 import { Spinner } from '../components/ui'
 import { useIsMobile } from '../hooks/useMediaQuery'
@@ -27,9 +28,15 @@ function CheckoutPage() {
     { id: 'cash_delivery', label: t('checkout.cashOnDelivery'), icon: '💵', info: '' },
   ]
 
-  const [form, setForm] = useState({
-    name: '', address: '', city: '', phone: '', note: '',
-  })
+  const user = useAuthStore(s => s.user)
+  // Start from the details saved on the account page
+  const [form, setForm] = useState(() => ({
+    name: user?.profile?.full_name || '',
+    address: user?.customer?.address || '',
+    city: user?.customer?.city || '',
+    phone: user?.profile?.phone || '',
+    note: '',
+  }))
   const [paymentMethod, setPaymentMethod] = useState('cash_delivery')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -75,11 +82,11 @@ function CheckoutPage() {
           }}>
             {t('cart.startShopping')}
           </button>
-          <button onClick={() => navigate('/dashboard')} style={{
+          <button onClick={() => navigate('/orders')} style={{
             width: '100%', backgroundColor: 'transparent', color: '#7a8a6e', border: '1.5px solid #e0dbd0',
             borderRadius: '10px', padding: '12px', fontSize: '14px', cursor: 'pointer',
           }}>
-            {t('nav.dashboard')}
+            {t('orders.myOrders')}
           </button>
         </div>
       </div>
@@ -88,7 +95,7 @@ function CheckoutPage() {
 
   const handleSubmit = async () => {
     if (!form.name || !form.address || !form.city || !form.phone) {
-      setError(t('common.loading'))
+      setError(t('checkout.fillRequired'))
       return
     }
     setSubmitting(true)
@@ -115,7 +122,7 @@ function CheckoutPage() {
       clearVendorCart(vendorId!)
       setOrderNumber(res.data.order_number)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Order failed. Please try again.')
+      setError(err instanceof Error ? err.message : t('checkout.orderFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -246,10 +253,10 @@ function CheckoutPage() {
                 <span>{t('cart.subtotal')}</span><span>${subtotal.toFixed(2)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#4a5a3e' }}>
-                <span>{isRTL ? 'الشحن' : 'Shipping'}</span><span>${shipping.toFixed(2)}</span>
+                <span>{t('checkout.shipping')}</span><span>${shipping.toFixed(2)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '17px', fontWeight: '700', color: '#1A2E0E', paddingTop: '6px', borderTop: '1px solid #e0dbd0' }}>
-                <span>{isRTL ? 'المجموع' : 'Total'}</span>
+                <span>{t('checkout.total')}</span>
                 <span style={{ fontFamily: 'Georgia, serif' }}>${total.toFixed(2)}</span>
               </div>
             </div>

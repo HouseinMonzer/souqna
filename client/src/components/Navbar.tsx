@@ -5,6 +5,7 @@ import { useCartStore } from '../store/cartStore'
 import { useAuthStore } from '../store/authStore'
 import { useIsMobile } from '../hooks/useMediaQuery'
 import { toggleLanguage } from '../lib/i18n'
+import { apiFetch } from '../lib/api'
 
 function Navbar() {
   const location = useLocation()
@@ -45,8 +46,12 @@ function Navbar() {
 
   const langBtn = (
     <button
-      onClick={toggleLanguage}
-      aria-label="Toggle language"
+      onClick={() => {
+        const language = toggleLanguage()
+        // Remember the choice so emails arrive in this language too
+        if (user) apiFetch('/api/me/language', { method: 'PUT', body: JSON.stringify({ language }) }).catch(() => {})
+      }}
+      aria-label={t('nav.toggleLanguage')}
       style={{
         background: 'rgba(255,255,255,0.08)',
         border: '1px solid rgba(163,196,108,0.35)',
@@ -96,13 +101,13 @@ function Navbar() {
         </div>
 
         <form onSubmit={handleSearch} style={{ flex: 1, position: 'relative', minWidth: 0, display: isMobile ? 'none' : 'block' }}>
-          <span style={{ position: 'absolute', [isRTL ? 'right' : 'left']: '12px', top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.4)', fontSize: '14px', pointerEvents: 'none' } as React.CSSProperties}>🔍</span>
+          <span style={{ position: 'absolute', insetInlineStart: '12px', top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.4)', fontSize: '14px', pointerEvents: 'none' }}>🔍</span>
           <input
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder={t('nav.searchPlaceholder')}
-            style={{ width: '100%', padding: isRTL ? '8px 36px 8px 16px' : '8px 16px 8px 36px', borderRadius: '8px', border: '1px solid rgba(163,196,108,0.25)', backgroundColor: 'rgba(255,255,255,0.08)', color: '#F7F2E8', fontSize: '14px', outline: 'none', boxSizing: 'border-box', transition: 'background 0.2s' }}
+            style={{ width: '100%', padding: '8px 16px', paddingInlineStart: '36px', borderRadius: '8px', border: '1px solid rgba(163,196,108,0.25)', backgroundColor: 'rgba(255,255,255,0.08)', color: '#F7F2E8', fontSize: '14px', outline: 'none', boxSizing: 'border-box', transition: 'background 0.2s' }}
             onFocus={e => (e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.15)')}
             onBlur={e => (e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.08)')}
           />
@@ -112,9 +117,12 @@ function Navbar() {
           {langBtn}
           {user ? (
             <>
-              <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.7)', maxWidth: '130px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {user.profile?.full_name || user.email}
-              </span>
+              <Link to="/account" title={t('account.title')} style={{ fontSize: '13px', color: 'rgba(255,255,255,0.75)', maxWidth: '130px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: 'none' }}>
+                👤 {user.profile?.full_name || user.email}
+              </Link>
+              <Link to="/orders" style={{ fontSize: '13px', color: '#F7F2E8', textDecoration: 'none', fontWeight: '600', padding: '5px 12px', borderRadius: '6px', whiteSpace: 'nowrap', border: '1px solid rgba(255,255,255,0.15)' }}>
+                📦 {t('orders.myOrders')}
+              </Link>
               {user.profile?.role === 'admin' && (
                 <Link to="/admin" style={{ fontSize: '13px', color: '#ffcc00', textDecoration: 'none', fontWeight: '600', padding: '5px 12px', backgroundColor: 'rgba(255,204,0,0.15)', borderRadius: '6px', whiteSpace: 'nowrap' }}>
                   ⚙ {t('nav.admin')}
@@ -183,14 +191,14 @@ function Navbar() {
         <div style={{ padding: '16px 24px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
 
           <div style={{ position: 'relative', marginBottom: '8px' }}>
-            <span style={{ position: 'absolute', [isRTL ? 'right' : 'left']: '12px', top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.4)', fontSize: '14px', pointerEvents: 'none' } as React.CSSProperties}>🔍</span>
+            <span style={{ position: 'absolute', insetInlineStart: '12px', top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.4)', fontSize: '14px', pointerEvents: 'none' }}>🔍</span>
             <input
               type="text"
               placeholder={t('nav.searchPlaceholder')}
               value={mobileSearch}
               onChange={e => setMobileSearch(e.target.value)}
               onKeyDown={handleMobileSearch}
-              style={{ width: '100%', padding: isRTL ? '10px 36px 10px 14px' : '10px 14px 10px 36px', borderRadius: '8px', border: '1px solid rgba(163,196,108,0.25)', backgroundColor: 'rgba(255,255,255,0.08)', color: '#F7F2E8', fontSize: '14px', outline: 'none', boxSizing: 'border-box' }}
+              style={{ width: '100%', padding: '10px 14px', paddingInlineStart: '36px', borderRadius: '8px', border: '1px solid rgba(163,196,108,0.25)', backgroundColor: 'rgba(255,255,255,0.08)', color: '#F7F2E8', fontSize: '14px', outline: 'none', boxSizing: 'border-box' }}
             />
           </div>
 
@@ -213,9 +221,11 @@ function Navbar() {
                 {user.profile?.role === 'admin' && (
                   <Link to="/admin" onClick={() => setMenuOpen(false)} style={{ display: 'block', padding: '10px 14px', borderRadius: '8px', color: '#ffcc00', textDecoration: 'none', fontSize: '15px', fontWeight: '600' }}>⚙ {t('nav.admin')}</Link>
                 )}
-                <Link to="/dashboard" onClick={() => setMenuOpen(false)} style={{ display: 'block', padding: '10px 14px', borderRadius: '8px', color: '#A3C46C', textDecoration: 'none', fontSize: '15px' }}>{t('nav.dashboard')}</Link>
+                <Link to="/dashboard" onClick={() => setMenuOpen(false)} style={{ display: 'block', padding: '10px 14px', borderRadius: '8px', color: '#A3C46C', textDecoration: 'none', fontSize: '15px' }}>{user.profile?.role === 'vendor' ? t('nav.dashboard') : t('nav.sell')}</Link>
+                <Link to="/orders" onClick={() => setMenuOpen(false)} style={{ display: 'block', padding: '10px 14px', borderRadius: '8px', color: '#A3C46C', textDecoration: 'none', fontSize: '15px' }}>📦 {t('orders.myOrders')}</Link>
+                <Link to="/account" onClick={() => setMenuOpen(false)} style={{ display: 'block', padding: '10px 14px', borderRadius: '8px', color: '#A3C46C', textDecoration: 'none', fontSize: '15px' }}>👤 {t('account.title')}</Link>
                 <Link to="/cart" onClick={() => setMenuOpen(false)} style={{ display: 'block', padding: '10px 14px', borderRadius: '8px', color: '#A3C46C', textDecoration: 'none', fontSize: '15px' }}>🛒 {t('nav.cart')} ({totalItems})</Link>
-                <button onClick={() => { logout(); navigate('/'); setMenuOpen(false) }} style={{ width: '100%', textAlign: isRTL ? 'right' : 'left', padding: '10px 14px', borderRadius: '8px', background: 'none', border: 'none', color: 'rgba(247,242,232,0.6)', fontSize: '15px', cursor: 'pointer' }}>{t('nav.logout')}</button>
+                <button onClick={() => { logout(); navigate('/'); setMenuOpen(false) }} style={{ width: '100%', textAlign: 'start', padding: '10px 14px', borderRadius: '8px', background: 'none', border: 'none', color: 'rgba(247,242,232,0.6)', fontSize: '15px', cursor: 'pointer' }}>{t('nav.logout')}</button>
               </>
             ) : (
               <>

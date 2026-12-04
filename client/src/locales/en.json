@@ -12,7 +12,9 @@
     "search": "Search",
     "yes": "Yes",
     "no": "No",
-    "currency": "$"
+    "currency": "$",
+    "previous": "Previous",
+    "loadError": "Something went wrong. Please try again."
   },
   "nav": {
     "home": "Home",
@@ -27,7 +29,8 @@
     "logout": "Logout",
     "searchPlaceholder": "Search products, vendors...",
     "menu": "Menu",
-    "language": "العربية"
+    "language": "العربية",
+    "toggleLanguage": "Switch language"
   },
   "hero": {
     "tag": "🇱🇧 Lebanon's Marketplace",
@@ -41,7 +44,9 @@
   },
   "categories": {
     "title": "Shop by Category",
-    "seeAll": "See all →"
+    "seeAll": "See all →",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items"
   },
   "products": {
     "featured": "Featured Products",
@@ -54,12 +59,17 @@
     "clearFilters": "Clear filters"
   },
   "vendors": {
+    "rating": "Rating",
+    "sales": "Sales",
+    "joined": "Joined",
     "title": "Trusted Vendors",
     "viewAll": "View all →",
     "verified": "Verified",
     "products": "Products",
     "noVendors": "No vendors found",
-    "visitStore": "Visit Store"
+    "visitStore": "Visit Store",
+    "productCount_one": "{{count}} product",
+    "productCount_other": "{{count}} products"
   },
   "footer": {
     "marketplace": "Marketplace",
@@ -87,7 +97,11 @@
     "sortPriceAsc": "Price: Low to High",
     "sortPriceDesc": "Price: High to Low",
     "sortPopular": "Popular",
-    "showing": "Showing {{count}} products"
+    "showing": "Showing {{count}} products",
+    "minPrice": "Min $",
+    "maxPrice": "Max $",
+    "pagination": "Pages",
+    "pageOf": "Page {{page}} of {{total}}"
   },
   "product": {
     "inStock": "In stock",
@@ -98,7 +112,8 @@
     "addedToCart": "✓ Added to Cart!",
     "description": "Description",
     "relatedProducts": "Related Products",
-    "by": "by"
+    "by": "by",
+    "options": "Options:"
   },
   "cart": {
     "title": "Your Cart",
@@ -124,7 +139,11 @@
     "creditCard": "Credit Card",
     "placeOrder": "Place Order",
     "orderConfirmed": "Order Confirmed!",
-    "orderNumber": "Order #"
+    "orderNumber": "Order #",
+    "fillRequired": "Please fill in your name, address, city and phone.",
+    "shipping": "Shipping",
+    "total": "Total",
+    "orderFailed": "The order could not be placed. Please try again."
   },
   "auth": {
     "loginTitle": "Welcome Back",
@@ -143,5 +162,753 @@
     "haveAccount": "Already have an account?",
     "signUp": "Sign up",
     "signIn": "Sign in"
+  },
+  "orders": {
+    "myOrders": "My Orders",
+    "subtitle": "Track everything you ordered on SouQna.",
+    "empty": "You haven't ordered anything yet.",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "backToOrders": "Back to my orders",
+    "notFound": "Order not found",
+    "contactVendor": "Contact store",
+    "tracking": "Tracking",
+    "summary": "Summary",
+    "cancelOrder": "Cancel order",
+    "cancelConfirm": "Cancel this order? Items go back in stock.",
+    "status": {
+      "pending": "Pending",
+      "confirmed": "Confirmed",
+      "processing": "Preparing",
+      "shipped": "Shipped",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded"
+    },
+    "payment": {
+      "pending": "Unpaid",
+      "paid": "Paid",
+      "failed": "Failed",
+      "refunded": "Refunded"
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "message": "The page you are looking for doesn't exist or was moved."
+  },
+  "vendorOrders": {
+    "all": "All",
+    "empty": "No orders here yet.",
+    "cancelConfirm": "Cancel this item? The customer will be notified and stock is restored.",
+    "trackingPrompt": "Tracking number (optional):",
+    "action": {
+      "confirmed": "Accept",
+      "processing": "Preparing",
+      "shipped": "Mark shipped",
+      "delivered": "Mark delivered",
+      "cancelled": "Cancel"
+    }
+  },
+  "account": {
+    "title": "My account",
+    "details": "Your details",
+    "deliveryAddress": "Delivery address (used at checkout)",
+    "save": "Save changes",
+    "saved": "Your details were saved.",
+    "nameRequired": "Please enter your name.",
+    "password": "Password",
+    "currentPassword": "Current password",
+    "currentPasswordHint": "Leave empty if you signed up with Google or Facebook and never set a password.",
+    "passwordChanged": "Your password was changed.",
+    "shortcuts": "Shortcuts",
+    "vendorDashboard": "Vendor dashboard",
+    "adminPanel": "Admin panel"
+  },
+  "stats": {
+    "products": "Products",
+    "vendors": "Vendors",
+    "customers": "Customers",
+    "cashOnDelivery": "Cash on delivery"
+  },
+  "subscription": {
+    "eyebrow": "Vendor subscription",
+    "title": "Unlock your vendor store",
+    "subtitle": "Choose a plan to start selling on SouQna.",
+    "steps": {
+      "plan": "Choose plan",
+      "payment": "Payment",
+      "confirm": "Confirm"
+    },
+    "selectPlan": "Select your plan",
+    "plans": {
+      "monthly": "Monthly",
+      "annual": "Annual"
+    },
+    "per": {
+      "monthly": "/mo",
+      "annual": "/year"
+    },
+    "planDesc": {
+      "monthly": "Flexible monthly billing.",
+      "annual": "Best value. Pay once, sell all year."
+    },
+    "save": "SAVE {{percent}}%",
+    "normally": "${{price}}/year normally",
+    "selected": "Selected",
+    "included": "What's included:",
+    "features": {
+      "listings": "Unlimited product listings",
+      "storefront": "Your own vendor storefront",
+      "orders": "Order management dashboard",
+      "analytics": "Sales overview",
+      "support": "Support from the SouQna team"
+    },
+    "continue": "Continue to payment",
+    "backToPlans": "Back to plans",
+    "selectedPlan": "Selected plan",
+    "change": "Change",
+    "chooseMethod": "Choose payment method",
+    "methods": {
+      "wish_money": {
+        "label": "Wish Money",
+        "desc": "Send the amount, then upload the receipt"
+      },
+      "omt": {
+        "label": "OMT",
+        "desc": "Send the amount, then upload the receipt"
+      },
+      "cash_delivery": {
+        "label": "Cash on delivery",
+        "desc": "Our agent collects the cash at your address"
+      }
+    },
+    "transferDetails": "Transfer details",
+    "amount": "Amount: ${{price}}",
+    "methodUnavailable": "This payment method is not set up yet. Please choose another one or contact us.",
+    "uploadProof": "Upload a photo of the payment receipt",
+    "proofAlt": "Payment receipt",
+    "collectionAddress": "Address for cash collection",
+    "addressPlaceholder": "Building, street, area, city…",
+    "cashNote": "Our agent will contact you within 1–2 business days to collect ${{price}}.",
+    "submit": "Submit request — ${{price}}",
+    "submitting": "Submitting…",
+    "reviewNote": "Your store is activated after the SouQna team confirms the payment.",
+    "planLine": "Plan: {{plan}} · ${{price}}",
+    "goToDashboard": "Go to dashboard",
+    "success": {
+      "title": "Request submitted!",
+      "body": "We received your payment receipt. Our team will check it and activate your subscription within 24–48 hours. You'll get an email when it's active.",
+      "bodyCash": "We received your request. Our agent will contact you to collect the payment, then your subscription will be activated."
+    },
+    "errors": {
+      "imageOnly": "Please choose an image file.",
+      "imageRead": "Could not read this image. Try another one.",
+      "proofRequired": "Please upload the payment receipt first.",
+      "addressRequired": "Please enter the full address for cash collection."
+    }
+  },
+  "password": {
+    "forgotLink": "Forgot password?",
+    "forgotTitle": "Forgot your password?",
+    "forgotSubtitle": "Enter your email and we'll send you a link to choose a new password.",
+    "sendLink": "Send reset link",
+    "sent": "If an account exists for {{email}}, a reset link is on its way. It works for one hour. Check your spam folder too.",
+    "backToLogin": "Back to sign in",
+    "invalidEmail": "Enter a valid email address.",
+    "resetTitle": "Choose a new password",
+    "resetSubtitle": "Use at least 8 characters.",
+    "new": "New password",
+    "confirm": "Confirm new password",
+    "save": "Save password",
+    "tooShort": "The password must be at least 8 characters.",
+    "mismatch": "The two passwords do not match.",
+    "changed": "Your password has been changed. You can sign in now.",
+    "badLink": "This reset link is incomplete. Please open the link from the email again, or request a new one.",
+    "requestNew": "Request a new link"
+  },
+  "reviews": {
+    "title": "Customer reviews",
+    "count_one": "{{count}} review",
+    "count_other": "{{count}} reviews",
+    "none": "No reviews yet.",
+    "write": "Write a review",
+    "yourRating": "Your rating",
+    "comment": "Your review (optional)",
+    "commentPlaceholder": "What did you like? How was the quality?",
+    "submit": "Publish review",
+    "pickRating": "Please choose a star rating.",
+    "youReviewed": "You rated this product",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteConfirm": "Delete your review?",
+    "onlyBuyers": "Only customers who received this product can review it.",
+    "signInToReview": "Bought this product?"
+  },
+  "vendorAnalytics": {
+    "earned": "Earned (delivered)",
+    "inProgress": "In progress",
+    "orders": "Orders",
+    "unitsSold": "Units delivered",
+    "last14Days": "Sales — last 14 days",
+    "noSales": "No sales in the last 14 days.",
+    "topProducts": "Top products",
+    "noProducts": "No products yet.",
+    "sold_one": "{{count}} sold",
+    "sold_other": "{{count}} sold",
+    "inStock_one": "{{count}} in stock",
+    "inStock_other": "{{count}} in stock",
+    "outOfStock": "Out of stock",
+    "newOrders_one": "You have {{count}} new order item waiting for confirmation.",
+    "newOrders_other": "You have {{count}} new order items waiting for confirmation.",
+    "viewOrders": "View orders"
+  },
+  "contact": {
+    "title": "Get in touch",
+    "subtitle": "Send us a message and we'll reply by email.",
+    "info": "Contact information",
+    "location": "Location",
+    "hours": "Working hours",
+    "hoursValue": "Mon–Fri, 9am–6pm",
+    "whatsappTitle": "WhatsApp support",
+    "whatsappButton": "Chat on WhatsApp",
+    "formTitle": "Send a message",
+    "name": "Name",
+    "subject": "Subject",
+    "subjectPlaceholder": "How can we help?",
+    "message": "Message",
+    "messagePlaceholder": "Tell us what's on your mind…",
+    "send": "Send message",
+    "fillRequired": "Please enter your name and a valid email.",
+    "messageTooShort": "Your message is too short.",
+    "sentTitle": "Message sent!",
+    "sentBody": "Thank you for reaching out. We'll reply to your email soon.",
+    "sendAnother": "Send another"
+  },
+  "verify": {
+    "checkInbox": "Check your inbox",
+    "sentTo": "We've sent a verification link to:",
+    "clickLink": "Click the link in the email to activate your account. The link expires in 24 hours.",
+    "notReceived": "Didn't receive it? Check your spam folder, or:",
+    "sending": "Sending…",
+    "resendIn": "Resend in {{seconds}}s",
+    "resend": "Resend verification email",
+    "sent": "Verification email sent! Check your inbox.",
+    "resendFailed": "Failed to resend. Please try again.",
+    "noToken": "No verification token found in the link.",
+    "expired": "Verification failed. The link may have expired.",
+    "verifying": "Verifying your email…",
+    "wait": "Please wait a moment.",
+    "verified": "Email verified!",
+    "redirecting": "Your account is active. Redirecting you now…",
+    "failed": "Verification failed",
+    "signingIn": "Signing you in…"
+  },
+  "authErrors": {
+    "oauthFailed": "Sign-in with Google or Facebook failed. Please try again.",
+    "emailRequired": "Email is required.",
+    "passwordRequired": "Password is required.",
+    "notVerified": "Email not verified",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "nameShort": "Name must be at least 2 characters.",
+    "registerFailed": "Unable to create your account. Please try again.",
+    "confirmPassword": "Confirm password"
+  },
+  "vendorPage": {
+    "noProducts": "No products found",
+    "noResults": "No results for \"{{search}}\"",
+    "emptyCategory": "No products in this category yet."
+  },
+  "about": {
+    "title": "About",
+    "eyebrow": "Made in Lebanon",
+    "heading": "Connecting Lebanon's local sellers with buyers",
+    "intro": "SouQna is a multi-vendor marketplace built for Lebanese small businesses, artisans and producers — and for the people who love buying from them.",
+    "browse": "Browse the shop",
+    "becomeVendor": "Become a vendor",
+    "ordersPlaced": "Orders placed",
+    "missionTitle": "Our mission",
+    "mission1": "Lebanon is home to talented artisans, farmers and entrepreneurs. SouQna gives them a simple online storefront where their products can be found and trusted.",
+    "mission2": "We believe in buying local, supporting communities and celebrating Lebanese craft and produce.",
+    "valuesTitle": "What we care about",
+    "values": {
+      "trust": {
+        "title": "Trust",
+        "desc": "Every store is reviewed by our team before it can sell, and buyers can rate the products they received."
+      },
+      "local": {
+        "title": "Local first",
+        "desc": "We champion Lebanese producers and help them reach buyers across the country."
+      },
+      "cash": {
+        "title": "Pay on delivery",
+        "desc": "Pay in cash when your order arrives — no card needed."
+      },
+      "community": {
+        "title": "Community",
+        "desc": "More than a marketplace: a place to support Lebanon's small businesses."
+      }
+    },
+    "ctaTitle": "Ready to get started?",
+    "ctaBody": "Shop from local stores, or open your own store on SouQna.",
+    "shopNow": "Shop now"
+  },
+  "legal": {
+    "lastUpdated": "Last updated: December 4, 2026",
+    "questions": "Questions? We're happy to clarify anything.",
+    "privacy": {
+      "title": "Privacy Policy",
+      "intro": "SouQna (\"we\", \"our\") respects your privacy. This policy explains what information we collect when you use SouQna, how we use it, and the choices you have.",
+      "sections": [
+        {
+          "title": "Information we collect",
+          "content": "When you create an account, place an order, open a store or contact us, we collect:\n\n• Your name, email address and phone number\n• Delivery addresses you enter at checkout or save in your account\n• Store details and product information (for vendors)\n• Photos of payment receipts you upload for a vendor subscription\n• Reviews you write and messages you send us\n\nWhen you use the site we also record basic technical data such as your IP address and browser type, to keep the service secure."
+        },
+        {
+          "title": "How we use your information",
+          "content": "We use your information to:\n\n• Create and run your account\n• Process orders and send order emails\n• Let vendors prepare and deliver your order\n• Review vendor applications and subscription payments\n• Answer your questions\n• Prevent fraud and abuse"
+        },
+        {
+          "title": "Sharing",
+          "content": "When you order, the store you buy from receives your name, delivery address, phone number and order details so it can deliver. We do not sell or rent your personal information.\n\nWe use service providers to run SouQna (hosting, database, image storage and email). They process data only to provide those services to us.\n\nWe may disclose information when the law requires it."
+        },
+        {
+          "title": "Storage and security",
+          "content": "Your data is stored with cloud providers. Passwords are stored only as secure hashes, and you stay signed in with a secure cookie.\n\nNo system is perfectly secure, but we take reasonable steps to protect your information."
+        },
+        {
+          "title": "Cookies",
+          "content": "We use a cookie to keep you signed in, and your browser stores your cart and language choice. We do not use advertising cookies."
+        },
+        {
+          "title": "Your choices",
+          "content": "You can see and change your name, phone and address on your account page at any time. To ask for a copy of your data or for your account to be deleted, contact us through the contact page."
+        },
+        {
+          "title": "Children",
+          "content": "SouQna is not intended for children under 13, and we do not knowingly collect their information."
+        },
+        {
+          "title": "Changes",
+          "content": "We may update this policy. The date at the top of this page shows when it last changed."
+        }
+      ]
+    },
+    "terms": {
+      "title": "Terms of Service",
+      "intro": "Please read these terms before using SouQna. By using the site you agree to them.",
+      "sections": [
+        {
+          "title": "The service",
+          "content": "SouQna is a marketplace that connects independent sellers (\"vendors\") with buyers in Lebanon. SouQna is not the seller of the products listed — each vendor is responsible for the products it sells and for delivering them."
+        },
+        {
+          "title": "Accounts",
+          "content": "Keep your account details correct and your password private. You are responsible for activity on your account."
+        },
+        {
+          "title": "Vendors",
+          "content": "To sell on SouQna a vendor must:\n\n• Be approved by the SouQna team\n• Keep an active subscription when the site requires one\n• Give accurate store and product information\n• Confirm, ship and deliver orders promptly and keep order statuses up to date\n• Follow Lebanese law, including on product safety and taxes"
+        },
+        {
+          "title": "Buyers",
+          "content": "Buyers agree to give correct delivery details and to pay for the orders they place. An order can be cancelled from the order page while it is still pending. For problems with a delivered order, contact the store or SouQna."
+        },
+        {
+          "title": "Payments",
+          "content": "Orders are paid in cash on delivery. Vendor subscriptions are paid by Wish Money, OMT or cash collection, and are activated after the SouQna team confirms the payment. Prices are shown in US dollars."
+        },
+        {
+          "title": "Reviews",
+          "content": "Only buyers who received a product can review it. Reviews must be honest and respectful; SouQna may remove reviews that break these rules."
+        },
+        {
+          "title": "Prohibited items",
+          "content": "The following may not be sold on SouQna:\n\n• Counterfeit goods\n• Weapons or dangerous materials\n• Illegal substances\n• Adult content\n• Stolen goods\n• Items that infringe intellectual property\n• Anything else that breaks Lebanese law\n\nStores that break these rules may be suspended."
+        },
+        {
+          "title": "Liability",
+          "content": "SouQna provides the platform as it is. To the extent the law allows, SouQna is not liable for indirect losses arising from use of the site or from a vendor's products."
+        },
+        {
+          "title": "Governing law",
+          "content": "These terms are governed by the laws of Lebanon."
+        }
+      ]
+    }
+  },
+  "dash": {
+    "title": "Vendor dashboard",
+    "viewShop": "View my shop",
+    "tabs": {
+      "overview": "Overview",
+      "settings": "Store settings"
+    },
+    "stats": {
+      "sales": "Total sales",
+      "rating": "Rating",
+      "subscription": "Subscription"
+    },
+    "banner": {
+      "pending": "Your store is waiting for admin approval. You can set up your store profile now; adding products unlocks once you are approved.",
+      "suspended": "Your store is suspended. Your products are hidden and you cannot add new ones. Please contact support.",
+      "rejected": "Your store application was rejected. Please contact support for details."
+    },
+    "sub": {
+      "state": {
+        "active": "Active",
+        "pending": "Pending",
+        "none": "None"
+      },
+      "pendingShort": "Subscription pending",
+      "pendingLong": "Your subscription is waiting for admin approval.",
+      "subscribeToSell": "Subscribe to sell",
+      "callToAction": "Subscribe to unlock all vendor features and start selling.",
+      "subscribeNow": "Subscribe now"
+    },
+    "setup": {
+      "eyebrow": "Vendor program",
+      "title": "Start selling on SouQna",
+      "subtitle": "Set up your store and reach customers across Lebanon.",
+      "nameRequired": "Store name is required.",
+      "namePlaceholder": "e.g. Zaatar & More",
+      "descriptionPlaceholder": "Tell customers about your store…",
+      "create": "Create my store"
+    },
+    "store": {
+      "name": "Store name",
+      "category": "Category",
+      "selectCategory": "Select a category",
+      "description": "Description",
+      "location": "Location",
+      "locationPlaceholder": "Beirut, Lebanon",
+      "lebanon": "Lebanon",
+      "general": "General",
+      "noDescription": "No description yet.",
+      "website": "Website",
+      "social": "Social media",
+      "socialHandle": "@username or link",
+      "channelUrl": "Channel link",
+      "cover": "Cover photo (1920×720 recommended)",
+      "logo": "Store logo (square)",
+      "saved": "Store settings saved!",
+      "saveFailed": "Could not save your changes. Please try again."
+    },
+    "product": {
+      "image": "Product image",
+      "add": "Add product",
+      "addNew": "Add new product",
+      "addFirst": "Add your first product",
+      "firstHint": "Add your first product to start selling.",
+      "edit": "Edit product",
+      "update": "Update product",
+      "name": "Product name",
+      "price": "Price (USD)",
+      "stock": "Stock",
+      "uncategorized": "Uncategorized",
+      "required": "Product name and price are required.",
+      "saveFailed": "Failed to save the product. Please try again.",
+      "deleteConfirm": "Delete this product?",
+      "aiWrite": "Write with AI",
+      "aiWriting": "Writing…",
+      "aiHint": "Uses the name, category and any notes you typed. Review it before saving.",
+      "aiNeedName": "Enter the product name first.",
+      "aiLimit": "Too many AI requests. Please wait a little and try again.",
+      "aiNeedsSub": "An active subscription is required to use AI descriptions.",
+      "aiUnavailable": "AI writing is not available right now.",
+      "aiFailed": "Could not write a description. Please try again."
+    },
+    "productStatus": {
+      "draft": "Draft",
+      "active": "Active",
+      "inactive": "Hidden",
+      "deleted": "Deleted"
+    },
+    "categories": {
+      "Organic": "Organic",
+      "Food": "Food",
+      "Electronics": "Electronics",
+      "Beauty": "Beauty",
+      "Home": "Home",
+      "Fashion": "Fashion",
+      "Crafts": "Crafts",
+      "Other": "Other"
+    },
+    "image": {
+      "notImage": "Please choose an image file.",
+      "tooBig": "The image must be under 10MB.",
+      "processFailed": "Could not process this image.",
+      "uploadFailed": "Upload failed. Please try again.",
+      "preview": "Preview",
+      "remove": "Remove image",
+      "change": "Change",
+      "changeImage": "Change image",
+      "dropOrBrowse": "Drag & drop or browse",
+      "dropHere": "Drag & drop an image here",
+      "browse": "Browse files",
+      "formats": "PNG, JPG, WebP — max 10MB"
+    }
+  },
+  "admin": {
+    "panel": "Admin panel",
+    "loadingPanel": "Loading admin panel…",
+    "redirecting": "Redirecting…",
+    "backToSite": "Back to site",
+    "pendingCount_one": "{{count}} pending",
+    "pendingCount_other": "{{count}} pending",
+    "range": "{{from}}–{{to}} of {{total}}",
+    "all": "All",
+    "allStatuses": "All statuses",
+    "tryFilters": "Try different filters",
+    "actionFailed": "Action failed — please try again",
+    "processing": "Processing…",
+    "reason": "Reason",
+    "reasonRequired": "A reason is required",
+    "approve": "Approve",
+    "reject": "Reject",
+    "suspend": "Suspend",
+    "unsuspend": "Unsuspend",
+    "reactivate": "Reactivate",
+    "nav": {
+      "overview": "Overview",
+      "vendors": "Vendors",
+      "products": "Products",
+      "orders": "Orders",
+      "subscriptions": "Subscriptions",
+      "users": "Users",
+      "audit": "Audit log",
+      "settings": "Settings"
+    },
+    "status": {
+      "active": "Active",
+      "pending": "Pending",
+      "pending_payment": "Pending payment",
+      "suspended": "Suspended",
+      "rejected": "Rejected",
+      "cancelled": "Cancelled",
+      "delivered": "Delivered",
+      "shipped": "Shipped",
+      "processing": "Processing",
+      "confirmed": "Confirmed",
+      "refunded": "Refunded",
+      "paid": "Paid",
+      "unpaid": "Unpaid",
+      "failed": "Failed",
+      "expired": "Expired",
+      "admin": "Admin",
+      "vendor": "Vendor",
+      "customer": "Customer",
+      "draft": "Draft",
+      "inactive": "Inactive",
+      "deleted": "Deleted"
+    },
+    "cols": {
+      "vendor": "Vendor",
+      "email": "Email",
+      "products": "Products",
+      "orders": "Orders",
+      "revenue": "Revenue",
+      "status": "Status",
+      "joined": "Joined",
+      "actions": "Actions",
+      "product": "Product",
+      "price": "Price",
+      "stock": "Stock",
+      "sold": "Sold",
+      "orderNumber": "Order #",
+      "customer": "Customer",
+      "total": "Total",
+      "payment": "Payment",
+      "date": "Date",
+      "change": "Change",
+      "store": "Store",
+      "plan": "Plan",
+      "amount": "Amount",
+      "period": "Period",
+      "proof": "Proof / address",
+      "name": "Name",
+      "role": "Role",
+      "changeRole": "Change role"
+    },
+    "overview": {
+      "pendingTitle_one": "{{count}} vendor awaiting approval",
+      "pendingTitle_other": "{{count}} vendors awaiting approval",
+      "pendingSub": "Review and approve or reject pending applications",
+      "reviewNow": "Review now",
+      "totalVendors": "Total vendors",
+      "customers": "Customers",
+      "totalOrders": "Total orders",
+      "revenue": "Revenue",
+      "revenueSub": "All time, excl. cancelled",
+      "commission": "Platform commission",
+      "commissionSub": "{{rate}}% of {{amount}} delivered",
+      "ordersWeek": "Orders — last 7 days",
+      "noOrderData": "No order data yet",
+      "topVendors": "Top vendors",
+      "noVendors": "No vendors yet",
+      "vendorStats": "{{orders}} orders · {{products}} products",
+      "revenueMonths": "Revenue — last 6 months",
+      "ordersTooltip_one": "{{count}} order",
+      "ordersTooltip_other": "{{count}} orders"
+    },
+    "vendors": {
+      "search": "Search vendors…",
+      "count_one": "{{count}} vendor",
+      "count_other": "{{count}} vendors",
+      "empty": "No vendors found",
+      "loadFailed": "Failed to load vendors",
+      "reasonPlaceholder": "Explain the reason for this decision…",
+      "title": {
+        "approve": "Approve vendor",
+        "reject": "Reject vendor",
+        "suspend": "Suspend vendor",
+        "reactivate": "Reactivate vendor"
+      },
+      "confirm": {
+        "approve": "Confirm approval",
+        "reject": "Confirm rejection",
+        "suspend": "Confirm suspension",
+        "reactivate": "Confirm reactivation"
+      },
+      "done": {
+        "approve": "Vendor approved",
+        "reject": "Vendor rejected",
+        "suspend": "Vendor suspended",
+        "reactivate": "Vendor reactivated"
+      },
+      "info": {
+        "approve": "Approving this vendor sets their status to Active and lets them list products.",
+        "reactivate": "This restores the vendor to Active and re-enables their store."
+      }
+    },
+    "products": {
+      "search": "Search products…",
+      "count_one": "{{count}} product",
+      "count_other": "{{count}} products",
+      "empty": "No products found",
+      "inactiveFilter": "Suspended / inactive",
+      "loadFailed": "Failed to load products",
+      "updateFailed": "Failed to update the product",
+      "suspended": "Product suspended",
+      "unsuspended": "Product unsuspended"
+    },
+    "orders": {
+      "search": "Search order # or customer…",
+      "count_one": "{{count}} order",
+      "count_other": "{{count}} orders",
+      "empty": "No orders found",
+      "emptySub": "Orders appear here once customers start buying",
+      "loadFailed": "Failed to load orders",
+      "updated": "Order status updated",
+      "updateFailed": "Failed to update the order"
+    },
+    "subs": {
+      "title": "Vendor subscriptions ({{count}})",
+      "empty": "No subscriptions found",
+      "loadFailed": "Failed to load subscriptions",
+      "updateFailed": "Failed to update the subscription",
+      "updated": "Subscription updated",
+      "done": {
+        "active": "Subscription activated",
+        "cancelled": "Subscription cancelled"
+      },
+      "rejectTitle": "Reject subscription",
+      "rejectPlaceholder": "Reason for rejection…",
+      "confirmReject": "Confirm rejection",
+      "cancelSub": "Cancel",
+      "notStarted": "Not started",
+      "viewReceipt": "View receipt",
+      "method": {
+        "wish_money": "Wish Money",
+        "omt": "OMT",
+        "cash_delivery": "Cash on delivery",
+        "credit_card": "Credit card"
+      }
+    },
+    "users": {
+      "search": "Search users…",
+      "allRoles": "All roles",
+      "count_one": "{{count}} user",
+      "count_other": "{{count}} users",
+      "empty": "No users found",
+      "emptySub": "Try a different search",
+      "loadFailed": "Failed to load users",
+      "roleUpdated": "Role updated",
+      "roleFailed": "Failed to update the role"
+    },
+    "audit": {
+      "title": "Audit log ({{count}})",
+      "allTypes": "All types",
+      "types": {
+        "vendor": "Vendors",
+        "product": "Products",
+        "order": "Orders",
+        "settings": "Settings",
+        "subscription": "Subscriptions",
+        "review": "Reviews"
+      },
+      "empty": "No audit logs yet",
+      "emptySub": "Admin actions are recorded here automatically",
+      "loadFailed": "Failed to load audit logs",
+      "on": "on",
+      "actions": {
+        "VENDOR_APPROVED": "Vendor approved",
+        "VENDOR_REJECTED": "Vendor rejected",
+        "VENDOR_SUSPENDED": "Vendor suspended",
+        "VENDOR_REACTIVATED": "Vendor reactivated",
+        "PRODUCT_SUSPENDED": "Product suspended",
+        "PRODUCT_UNSUSPENDED": "Product unsuspended",
+        "ORDER_STATUS_CHANGED": "Order status changed",
+        "USER_ROLE_CHANGED": "User role changed",
+        "SUBSCRIPTION_APPROVED": "Subscription approved",
+        "SUBSCRIPTION_REJECTED": "Subscription rejected",
+        "SUBSCRIPTION_CANCELLED": "Subscription cancelled",
+        "SETTINGS_UPDATED": "Settings updated",
+        "ADMIN_LOGIN": "Admin sign-in",
+        "REVIEW_DELETED": "Review deleted"
+      }
+    },
+    "settings": {
+      "title": "Site settings",
+      "siteName": "Site name",
+      "currency": "Currency",
+      "currencies": {
+        "USD": "US Dollar",
+        "LBP": "Lebanese Pound",
+        "EUR": "Euro"
+      },
+      "commission": "Commission rate (%)",
+      "commissionHint": "Percentage taken from each vendor sale",
+      "autoApprove": "Auto-approve vendors",
+      "autoApproveDesc": "New vendor applications are approved without admin review",
+      "maintenance": "Maintenance mode",
+      "maintenanceDesc": "Show a maintenance notice to all non-admin visitors",
+      "requireSub": "Require subscription",
+      "requireSubDesc": "Vendors need an active subscription before they can add products",
+      "paymentsTitle": "Subscription payments",
+      "wish": "Wish Money number",
+      "wishHint": "Shown to vendors who pay by Wish Money. Leave empty to hide this option.",
+      "omt": "OMT account / number",
+      "omtHint": "Shown to vendors who pay by OMT. Leave empty to hide this option.",
+      "contactTitle": "Contact info (Contact page)",
+      "contactEmail": "Contact email",
+      "contactEmailHint": "Contact form messages are sent here",
+      "contactPhone": "Contact phone",
+      "address": "Address",
+      "save": "Save settings",
+      "saving": "Saving…",
+      "saved": "Settings saved",
+      "saveFailed": "Failed to save settings"
+    }
+  },
+  "categoryNames": {
+    "food": "Food",
+    "lebanese-sweets": "Lebanese Sweets",
+    "traditional-clothing": "Traditional Clothing",
+    "spices-food": "Spices & Food",
+    "handicrafts": "Handicrafts",
+    "olive-products": "Olive Products",
+    "electronics": "Electronics",
+    "home-garden": "Home & Garden"
   }
 }

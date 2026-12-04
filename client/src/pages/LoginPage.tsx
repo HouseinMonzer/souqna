@@ -1,6 +1,8 @@
 import { type FormEvent, useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import type { AuthUser } from '../types/database.types'
 import { useTranslation } from 'react-i18next'
+import { useSocialProviders } from '../lib/useSocialProviders'
 import { useAuthStore } from '../store/authStore'
 import { apiFetch } from '../lib/api'
 
@@ -37,14 +39,17 @@ function Spinner() {
 function LoginPage() {
   const navigate = useNavigate()
   const { t, i18n } = useTranslation()
+  const providers = useSocialProviders()
   const isRTL = i18n.language?.startsWith('ar')
   const [searchParams] = useSearchParams()
+  const location = useLocation()
+  const from = (location.state as { from?: string } | null)?.from
   const user = useAuthStore(s => s.user)
   const signIn = useAuthStore(s => s.signIn)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [error, setError] = useState(searchParams.get('error') === 'google' ? (isRTL ? 'فشل تسجيل الدخول عبر Google. حاول مجدداً.' : 'Google sign-in failed. Please try again.') : '')
+  const [error, setError] = useState(searchParams.get('error') === 'google' ? t('authErrors.oauthFailed') : '')
   const [submitting, setSubmitting] = useState(false)
   const [needsVerification, setNeedsVerification] = useState(false)
   const [resending, setResending] = useState(false)
@@ -52,16 +57,21 @@ function LoginPage() {
   const [resendMsg, setResendMsg] = useState('')
 
   useEffect(() => {
-    if (!user) return
-    if (user.profile?.role === 'admin') navigate('/admin', { replace: true })
-    else if (user.profile?.role === 'vendor') navigate('/dashboard', { replace: true })
+    if (user) goAfterLogin(user)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user])
+
+  function goAfterLogin(u: AuthUser) {
+    if (from && from.startsWith('/') && !from.startsWith('//')) navigate(from, { replace: true })
+    else if (u.profile?.role === 'admin') navigate('/admin', { replace: true })
+    else if (u.profile?.role === 'vendor') navigate('/dashboard', { replace: true })
     else navigate('/', { replace: true })
-  }, [navigate, user])
+  }
 
   const validate = () => {
-    if (!email.trim()) return isRTL ? 'البريد الإلكتروني مطلوب.' : 'Email is required.'
-    if (!emailPattern.test(email.trim())) return isRTL ? 'أدخل بريداً إلكترونياً صحيحاً.' : 'Enter a valid email address.'
-    if (!password) return isRTL ? 'كلمة المرور مطلوبة.' : 'Password is required.'
+    if (!email.trim()) return t('authErrors.emailRequired')
+    if (!emailPattern.test(email.trim())) return t('password.invalidEmail')
+    if (!password) return t('authErrors.passwordRequired')
     return ''
   }
 
@@ -76,9 +86,7 @@ function LoginPage() {
     setResendMsg('')
     try {
       const nextUser = await signIn(email.trim(), password)
-      if (nextUser.profile?.role === 'admin') navigate('/admin', { replace: true })
-      else if (nextUser.profile?.role === 'vendor') navigate('/dashboard', { replace: true })
-      else navigate('/', { replace: true })
+      goAfterLogin(nextUser)
     } catch (err: unknown) {
       const raw = err instanceof Error ? err.message : 'Unable to sign in. Please try again.'
       if (raw.toLowerCase().includes('verify')) {
@@ -101,7 +109,7 @@ function LoginPage() {
         method: 'POST',
         body: JSON.stringify({ email: email.trim() }),
       })
-      setResendMsg(isRTL ? 'تم إرسال رابط التفعيل! تحقق من بريدك.' : 'Verification email sent! Check your inbox.')
+      setResendMsg(t('verify.sent'))
       setResendCooldown(60)
       const iv = setInterval(() => {
         setResendCooldown(prev => {
@@ -110,7 +118,7 @@ function LoginPage() {
         })
       }, 1000)
     } catch {
-      setResendMsg(isRTL ? 'فشل الإرسال. حاول مجدداً.' : 'Failed to resend. Please try again.')
+      setResendMsg(t('verify.resendFailed'))
     } finally {
       setResending(false)
     }
@@ -134,7 +142,7 @@ function LoginPage() {
 
         {needsVerification && (
           <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 10, padding: '12px 14px', marginBottom: 16, fontSize: 14 }}>
-            <p style={{ margin: '0 0 8px', color: '#92400e', fontWeight: 600 }}>{isRTL ? 'البريد الإلكتروني غير مفعّل' : 'Email not verified'}</p>
+            <p style={{ margin: '0 0 8px', color: '#92400e', fontWeight: 600 }}>{t('authErrors.notVerified')}</p>
             {resendMsg
               ? <p style={{ margin: 0, color: '#5C8A2E', fontWeight: 600 }}>{resendMsg}</p>
               : (
@@ -144,7 +152,7 @@ function LoginPage() {
                   disabled={resending || resendCooldown > 0}
                   style={{ background: 'none', border: 'none', padding: 0, color: '#5C8A2E', fontWeight: 700, fontSize: 14, cursor: resending || resendCooldown > 0 ? 'default' : 'pointer', opacity: resending || resendCooldown > 0 ? 0.6 : 1 }}
                 >
-                  {resending ? (isRTL ? 'جاري الإرسال…' : 'Sending…') : resendCooldown > 0 ? (isRTL ? `إعادة الإرسال خلال ${resendCooldown}ث` : `Resend in ${resendCooldown}s`) : (isRTL ? 'أعد إرسال رابط التفعيل ←' : 'Resend verification email →')}
+                  {resending ? t('verify.sending') : resendCooldown > 0 ? t('verify.resendIn', { seconds: resendCooldown }) : `${t('verify.resend')} ${isRTL ? '←' : '→'}`}
                 </button>
               )
             }
@@ -155,15 +163,18 @@ function LoginPage() {
         <input id="email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)}
           style={{ width: '100%', minHeight: 44, padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e0dbd0', fontSize: 15, boxSizing: 'border-box', marginBottom: 14 }} />
 
-        <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#1A2E0E', marginBottom: 6 }} htmlFor="password">{t('auth.password')}</label>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
+          <label style={{ fontSize: 13, fontWeight: 700, color: '#1A2E0E' }} htmlFor="password">{t('auth.password')}</label>
+          <Link to="/forgot-password" style={{ fontSize: 13, color: '#5C8A2E', fontWeight: 600, textDecoration: 'none' }}>{t('password.forgotLink')}</Link>
+        </div>
         <div style={{ position: 'relative', marginBottom: 18 }}>
           <input id="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}
-            style={{ width: '100%', minHeight: 44, padding: isRTL ? '10px 12px 10px 44px' : '10px 44px 10px 12px', borderRadius: 10, border: '1.5px solid #e0dbd0', fontSize: 15, boxSizing: 'border-box' }} />
+            style={{ width: '100%', minHeight: 44, paddingBlock: 10, paddingInlineStart: 12, paddingInlineEnd: 44, borderRadius: 10, border: '1.5px solid #e0dbd0', fontSize: 15, boxSizing: 'border-box' }} />
           <button type="button" onClick={() => setShowPassword(s => !s)}
-            aria-label={showPassword ? (isRTL ? 'إخفاء كلمة المرور' : 'Hide password') : (isRTL ? 'إظهار كلمة المرور' : 'Show password')}
+            aria-label={showPassword ? t('authErrors.hidePassword') : t('authErrors.showPassword')}
             style={{
               position: 'absolute', top: '50%', transform: 'translateY(-50%)',
-              [isRTL ? 'left' : 'right']: 8,
+              insetInlineEnd: 8,
               width: 32, height: 32, padding: 0, border: 'none', borderRadius: 8,
               backgroundColor: 'transparent', cursor: 'pointer', color: '#5C8A2E',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -189,14 +200,17 @@ function LoginPage() {
           {submitting ? t('common.loading') : t('auth.loginButton')}
         </button>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '18px 0' }}>
-          <hr style={{ flex: 1, border: 'none', borderTop: '1px solid #e0dbd0' }} />
-          <span style={{ color: '#aaa', fontSize: 13 }}>{t('auth.or')}</span>
-          <hr style={{ flex: 1, border: 'none', borderTop: '1px solid #e0dbd0' }} />
-        </div>
-
-        <GoogleButton label={t('auth.google')} />
-        <FacebookButton label={t('auth.facebook')} />
+        {(providers?.google || providers?.facebook) && (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '18px 0' }}>
+              <hr style={{ flex: 1, border: 'none', borderTop: '1px solid #e0dbd0' }} />
+              <span style={{ color: '#aaa', fontSize: 13 }}>{t('auth.or')}</span>
+              <hr style={{ flex: 1, border: 'none', borderTop: '1px solid #e0dbd0' }} />
+            </div>
+            {providers.google && <GoogleButton label={t('auth.google')} />}
+            {providers.facebook && <FacebookButton label={t('auth.facebook')} />}
+          </>
+        )}
 
         <p style={{ textAlign: 'center', color: '#7a8a6e', fontSize: 14, margin: '20px 0 0' }}>
           {t('auth.noAccount')} <Link to="/register" style={{ color: '#5C8A2E', fontWeight: 700, textDecoration: 'none' }}>{t('auth.signUp')}</Link>

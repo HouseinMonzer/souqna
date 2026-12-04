@@ -53,16 +53,6 @@ export const productService = {
     }
   },
 
-  async getPendingApproval() {
-    try {
-      const response = await apiFetch<{ data: Product[] }>('/api/admin/products?status=pending')
-      return response.data
-    } catch (error) {
-      console.warn('Failed to fetch pending products:', error)
-      return []
-    }
-  },
-
   async create(product: ProductInsert) {
     const response = await apiFetch<ProductResponse>('/api/vendor/products', {
       method: 'POST',
@@ -79,12 +69,13 @@ export const productService = {
     return response.data
   },
 
-  async approve(id: string) {
-    return productService.update(id, { status: 'active', approvalStatus: 'approved' })
-  },
-
-  async reject(id: string) {
-    return productService.update(id, { approvalStatus: 'rejected' })
+  // Asks the API to write a description with Gemini; the key never leaves the server
+  async generateDescription(input: { name: string; category?: string | null; notes?: string | null; lang: 'en' | 'ar' }) {
+    const response = await apiFetch<{ description: string }>('/api/vendor/products/ai-description', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+    return response.description
   },
 
   async delete(id: string) {

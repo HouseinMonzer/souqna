@@ -1,51 +1,38 @@
 import { apiFetch } from '../lib/api'
-import type { CartItem, Order, OrderStatus } from '../types/database.types'
+import type { Order, OrderDetail, OrderStatus } from '../types/database.types'
+
+export type VendorItemStatus = Exclude<OrderStatus, 'pending' | 'refunded'>
 
 export const orderService = {
-  async getAll(filters?: { status?: string }) {
-    try {
-      const suffix = filters?.status ? `?status=${encodeURIComponent(filters.status)}` : ''
-      const response = await apiFetch<{ data: { orders: Order[] } }>(`/api/admin/orders${suffix}`)
-      return response.data.orders
-    } catch (error) {
-      console.warn('Failed to fetch orders:', error)
-      return []
-    }
-  },
-
-  async getByCustomer(customerId: string) {
-    try {
-      const response = await apiFetch<{ data: Order[] }>(`/api/orders/customer/${customerId}`)
-      return response.data
-    } catch (error) {
-      console.warn('Failed to fetch customer orders:', error)
-      return []
-    }
-  },
-
-  async getVendorOrders(vendorId: string) {
-    try {
-      const response = await apiFetch<{ data: unknown[] }>(`/api/orders/vendor/${vendorId}`)
-      return response.data
-    } catch (error) {
-      console.warn('Failed to fetch vendor orders:', error)
-      return []
-    }
-  },
-
-  async create(customerId: string, cartItems: CartItem[], shippingInfo: Partial<Order>) {
-    const response = await apiFetch<{ data: Order }>('/api/orders', {
-      method: 'POST',
-      body: JSON.stringify({ customerId, cartItems, shippingInfo }),
-    })
+  // Orders placed by the signed-in customer
+  async getMine() {
+    const response = await apiFetch<{ data: Order[] }>('/api/orders/my')
     return response.data
   },
 
-  async updateStatus(id: string, status: OrderStatus) {
-    const response = await apiFetch<{ data: Order }>(`/api/admin/orders/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    })
+  // One order (by id or order number)
+  async getOne(id: string) {
+    const response = await apiFetch<{ data: OrderDetail }>(`/api/orders/${encodeURIComponent(id)}`)
+    return response.data
+  },
+
+  async cancel(id: string) {
+    const response = await apiFetch<{ data: Order }>(`/api/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' })
+    return response.data
+  },
+
+  // Orders that contain the signed-in vendor's items
+  async getVendorOrders(status?: string) {
+    const suffix = status ? `?status=${encodeURIComponent(status)}` : ''
+    const response = await apiFetch<{ data: Order[] }>(`/api/vendor/orders${suffix}`)
+    return response.data
+  },
+
+  async updateItemStatus(itemId: string, status: VendorItemStatus, trackingNumber?: string | null) {
+    const response = await apiFetch<{ data: { id: string; vendor_status: OrderStatus; tracking_number: string | null } }>(
+      `/api/vendor/orders/${itemId}/status`,
+      { method: 'PATCH', body: JSON.stringify({ status, trackingNumber }) },
+    )
     return response.data
   },
 }

@@ -109,34 +109,3 @@ export function Stars({ rating, size = 13 }: { rating: number; size?: number }) 
     </span>
   )
 }
-
-// ─── Toast (simple notification) ─────────────────────────────────────────────
-let toastTimeout: ReturnType<typeof setTimeout> | null = null
-let setToastFn: ((msg: string | null) => void) | null = null
-
-export function useToast() {
-  const show = (message: string, duration = 3000) => {
-    setToastFn?.(message)
-    if (toastTimeout) clearTimeout(toastTimeout)
-    toastTimeout = setTimeout(() => setToastFn?.(null), duration)
-  }
-  return { show }
-}
-
-export function ToastProvider() {
-  const [message, setMessage] = React.useState<string | null>(null)
-  React.useEffect(() => { setToastFn = setMessage; return () => { setToastFn = null } }, [])
-  if (!message) return null
-  return (
-    <div style={{
-      position: 'fixed', bottom: '24px', left: '50%', transform: 'translateX(-50%)',
-      backgroundColor: '#1A2E0E', color: '#fff', borderRadius: '10px',
-      padding: '12px 24px', fontSize: '14px', fontWeight: '600',
-      boxShadow: '0 4px 20px rgba(0,0,0,0.3)', zIndex: 9999,
-      animation: 'slideUp 0.3s ease',
-    }}>
-      <style>{`@keyframes slideUp { from { opacity:0; transform: translateX(-50%) translateY(10px); } to { opacity:1; transform: translateX(-50%) translateY(0); } }`}</style>
-      {message}
-    </div>
-  )
-}

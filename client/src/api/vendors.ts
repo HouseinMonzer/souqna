@@ -1,8 +1,7 @@
 import { apiFetch } from '../lib/api'
-import type { Vendor, VendorSummary, VendorUpdate } from '../types/database.types'
+import type { Vendor } from '../types/database.types'
 
-// Shape consumed by VendorsPage VendorCard. logoUrl/coverUrl added in commit
-// 24afb84 — if a deployed bundle is missing these, force a rebuild.
+// Shape used by vendor cards on the Vendors and Home pages
 export interface VendorType {
   id: string
   slug: string
@@ -36,81 +35,25 @@ function getColor(index: number): string {
 }
 
 export const vendorService = {
-  async getAll(status = 'active') {
-    try {
-      const response = await apiFetch<{ data: Vendor[] }>(`/api/vendors?status=${encodeURIComponent(status)}`)
-      return response.data
-    } catch (error) {
-      console.warn('Failed to fetch vendors:', error)
-      return []
-    }
-  },
-
-  async getById(id: string) {
-    try {
-      const response = await apiFetch<{ data: Vendor | null }>(`/api/vendors/${id}`)
-      return response.data
-    } catch (error) {
-      console.warn('Failed to fetch vendor:', error)
-      return null
-    }
+  // Public list of active stores
+  async getAll() {
+    const response = await apiFetch<{ data: Vendor[] }>('/api/vendors')
+    return response.data
   },
 
   async getBySlug(slug: string) {
     try {
-      const response = await apiFetch<{ data: Vendor | null }>(`/api/vendors/slug/${slug}`)
+      const response = await apiFetch<{ data: Vendor | null }>(`/api/vendors/slug/${encodeURIComponent(slug)}`)
       return response.data
     } catch (error) {
       console.warn('Failed to fetch vendor:', error)
       return null
-    }
-  },
-
-  async getByUserId(userId: string) {
-    try {
-      const response = await apiFetch<{ data: Vendor | null }>(`/api/vendors/user/${userId}`)
-      return response.data
-    } catch (error) {
-      console.warn('Failed to fetch vendor by user:', error)
-      return null
-    }
-  },
-
-  async update(id: string, updates: VendorUpdate) {
-    const response = await apiFetch<{ data: Vendor }>(`/api/admin/vendors/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(updates),
-    })
-    return response.data
-  },
-
-  async updateStatus(id: string, status: Vendor['status']) {
-    const response = await apiFetch<{ data: Vendor }>(`/api/admin/vendors/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    })
-    return response.data
-  },
-
-  async getSummary(vendorId: string): Promise<VendorSummary | null> {
-    const vendors = await vendorService.getAll('')
-    const vendor = vendors.find(item => item.id === vendorId)
-    if (!vendor) return null
-    return {
-      vendor_id: vendor.id,
-      store_name: vendor.store_name,
-      status: vendor.status,
-      rating: vendor.rating,
-      total_reviews: vendor.total_reviews,
-      total_sales: vendor.total_sales,
-      total_orders: 0,
-      active_products: vendor.products_count,
     }
   },
 }
 
 export async function fetchVendors(): Promise<VendorType[]> {
-  const data = await vendorService.getAll('active')
+  const data = await vendorService.getAll()
   return data.map((vendor, index) => ({
     id: vendor.id,
     slug: vendor.slug,
@@ -118,7 +61,7 @@ export async function fetchVendors(): Promise<VendorType[]> {
     initials: getInitials(vendor.business_name || vendor.store_name || 'Vendor'),
     logoUrl: vendor.logo_url ?? null,
     coverUrl: vendor.cover_url ?? null,
-    category: vendor.mission || 'General',
+    category: vendor.category || vendor.mission || 'General',
     description: vendor.description || '',
     rating: Number(vendor.rating || 0),
     sales: Number(vendor.total_sales || 0),
