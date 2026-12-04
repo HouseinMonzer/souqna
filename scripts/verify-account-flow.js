@@ -136,6 +136,10 @@ async function main() {
     expect(wrongCurrent.status === 400, 'changing the password needs the current one', wrongCurrent.status)
     const changed = await request('/api/me/password', { method: 'POST', cookie: buyer, body: JSON.stringify({ currentPassword: 'NewPassword456!', newPassword: 'Another789!' }) })
     expect(changed.status === 200, 'password change with the right current password works', changed.body)
+    const oldSession = await request('/api/auth/me', { cookie: buyer })
+    expect(oldSession.status === 401, 'other devices are signed out after a password change', oldSession.status)
+    const thisDevice = await request('/api/auth/me', { cookie: changed.cookie })
+    expect(Boolean(changed.cookie) && thisDevice.status === 200, 'the device that changed the password stays signed in', thisDevice.status)
     buyer = await login(customerEmail, 'Another789!')
     expect(Boolean(buyer), 'the changed password signs in')
 

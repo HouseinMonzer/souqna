@@ -75,6 +75,7 @@ model User {
   clerkId                 String?   @unique
   email                   String    @unique
   passwordHash            String?
+  tokenVersion            Int       @default(0) // bumped on password change/reset: older sign-in tokens stop working
   googleId                String?   @unique
   facebookId              String?   @unique
   isVerified              Boolean   @default(false)

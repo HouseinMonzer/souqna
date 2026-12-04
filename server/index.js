@@ -419,10 +419,15 @@ function authRequired(req, res, next) {
   }
 }
 
+// A token only counts while its version matches the user's: changing or resetting the password
+// bumps the version, which signs out every other device. Old tokens without a version count as 0.
+const tokenIsCurrent = (payload, user) => Boolean(user) && (payload?.tv ?? 0) === (user.tokenVersion ?? 0)
+
 async function getCurrentUser(req) {
   const userId = req.auth?.userId
   if (!userId) return null
-  return prisma.user.findUnique({ where: { id: userId }, include: authUserInclude })
+  const user = await prisma.user.findUnique({ where: { id: userId }, include: authUserInclude })
+  return tokenIsCurrent(req.auth, user) ? user : null
 
     // P2002 = unique constraint — another concurrent request already created this user
 }
@@ -441,8 +446,9 @@ async function getOptionalUser(req) {
   const token = req.cookies?.[AUTH_COOKIE]
   if (!token) return null
   try {
-    const { userId } = jwt.verify(token, JWT_SECRET)
-    return prisma.user.findUnique({ where: { id: userId }, include: authUserInclude })
+    const payload = jwt.verify(token, JWT_SECRET)
+    const user = await prisma.user.findUnique({ where: { id: payload.userId }, include: authUserInclude })
+    return tokenIsCurrent(payload, user) ? user : null
   } catch {
     return null
   }
@@ -501,7 +507,7 @@ function mapAuthUser(user) {
 }
 
 function signAuthToken(user) {
-  return jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN })
+  return jwt.sign({ userId: user.id, email: user.email, tv: user.tokenVersion ?? 0 }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN })
 }
 
 const AUTH_COOKIE = 'souqna_token'
@@ -1160,7 +1166,7 @@ app.post('/api/auth/reset-password', authLimiter, wrap(async (req, res) => {
   await prisma.user.update({
     where: { id: user.id },
     // Opening the emailed link proves the address, so the account counts as verified too
-    data: { passwordHash: await bcrypt.hash(input.password, 12), passwordResetToken: null, passwordResetExpiry: null, isVerified: true },
+    data: { passwordHash: await bcrypt.hash(input.password, 12), passwordResetToken: null, passwordResetExpiry: null, isVerified: true, tokenVersion: { increment: 1 } },
   })
   res.json({ message: 'Your password has been changed. You can sign in now.' })
 }))
@@ -2366,7 +2372,12 @@ app.post('/api/me/password', authLimiter, authRequired, wrap(async (req, res) =>
   if (user.passwordHash && !(input.currentPassword && await bcrypt.compare(input.currentPassword, user.passwordHash))) {
     return res.status(400).json({ message: 'Your current password is not correct.' })
   }
-  await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(input.newPassword, 12) } })
+  // Sign out every other device, then give this one a fresh token so it stays signed in
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: await bcrypt.hash(input.newPassword, 12), tokenVersion: { increment: 1 } },
+  })
+  setAuthCookie(res, updated)
   res.json({ message: 'Password updated.' })
 }))
 
