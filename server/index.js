@@ -1338,7 +1338,10 @@ app.post('/api/vendor/setup', authRequired, async (req, res) => {
       verified: false,
     },
   })
-  await prisma.profile.update({ where: { userId: user.id }, data: { role: 'vendor' } })
+  // An admin who opens a store stays admin; otherwise they would lock themselves out of /admin
+  if (user.profile?.role !== 'admin') {
+    await prisma.profile.update({ where: { userId: user.id }, data: { role: 'vendor' } })
+  }
   const updated = await prisma.user.findUnique({
     where: { id: user.id },
     include: { profile: true, customer: true, vendor: { include: { vendorSummary: true, user: { include: { profile: true } } } } },
@@ -2807,6 +2810,10 @@ app.post('/api/vendor/logo', uploadLimiter, authRequired, async (req, res) => {
 app.patch('/api/admin/users/:id/role', authRequired, requireAdmin, async (req, res) => {
   const input = parseBody(z.object({ role: z.enum(['admin', 'vendor', 'customer']) }), req, res)
   if (!input) return
+  // An admin removing their own role could leave the site with no admin at all
+  if (req.params.id === req.currentUser.id && input.role !== 'admin') {
+    return res.status(400).json({ message: 'You cannot remove your own admin role.' })
+  }
   const profile = await prisma.profile.findFirst({ where: { userId: req.params.id } })
   if (!profile) return res.status(404).json({ message: 'User not found' })
   const updated = await prisma.profile.update({ where: { id: profile.id }, data: { role: input.role } })
