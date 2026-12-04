@@ -38,6 +38,7 @@ export interface Vendor {
   cover_public_id: string | null
   description: string | null
   mission: string | null
+  category?: string | null
   location: string | null
   address: string | null
   email: string | null
@@ -218,6 +219,13 @@ export interface OrderItem {
   vendor_status: OrderStatus
   tracking_number: string | null
   created_at: string
+  product_slug?: string | null
+  vendors?: Pick<Vendor, 'id' | 'store_name' | 'slug' | 'logo_url' | 'phone' | 'whatsapp'> | null
+}
+
+export interface OrderDetail extends Order {
+  customer_email?: string
+  can_cancel?: boolean
 }
 
 export interface CartItem {

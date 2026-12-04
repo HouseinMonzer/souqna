@@ -6,6 +6,7 @@ import { productService } from '../api/products'
 import { useAuthStore } from '../store/authStore'
 import { Spinner } from '../components/ui'
 import { processImage, ImagePresets } from '../lib/imageUtils'
+import VendorOrders from '../components/dashboard/VendorOrders'
 import type { Product, ProductInsert, VendorSubscription } from '../types/database.types'
 
 const emptyVendorForm = { storeName: '', description: '', category: '', location: '', phone: '' }
@@ -228,7 +229,7 @@ function DashboardPage() {
   const [form, setForm] = useState(emptyProductForm)
   const [saving, setSaving] = useState(false)
   const [addError, setAddError] = useState('')
-  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'add' | 'profile'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'orders' | 'products' | 'add' | 'profile'>('overview')
   const [showBecomeVendor, setShowBecomeVendor] = useState(false)
   const [subscription, setSubscription] = useState<VendorSubscription | null>(null)
 
@@ -439,6 +440,7 @@ function DashboardPage() {
         <div style={{ display: 'flex', gap: '4px', marginBottom: '24px', flexWrap: 'wrap' }}>
           {[
             { key: 'overview', label: '🏠 Overview' },
+            { key: 'orders', label: '🧾 Orders' },
             { key: 'products', label: `📦 Products (${products.length})` },
             { key: 'add', label: editingProduct ? '✏️ Edit Product' : '➕ Add Product' },
             { key: 'profile', label: '⚙️ Store Settings' },
@@ -490,6 +492,9 @@ function DashboardPage() {
             )}
           </div>
         )}
+
+        {/* Orders */}
+        {activeTab === 'orders' && <VendorOrders />}
 
         {/* Products */}
         {activeTab === 'products' && (

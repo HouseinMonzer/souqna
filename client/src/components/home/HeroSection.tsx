@@ -1,10 +1,12 @@
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '../../store/authStore'
+import { formatCount, useSiteStats } from '../../hooks/useSiteStats'
 
 function HeroSection() {
   const navigate = useNavigate()
   const { t, i18n } = useTranslation()
+  const stats = useSiteStats()
   const user = useAuthStore(s => s.user)
   const isRTL = i18n.language?.startsWith('ar')
 
@@ -47,7 +49,7 @@ function HeroSection() {
         </div>
 
         <div style={{ backgroundColor: 'rgba(92,138,46,0.15)', border: '1px solid rgba(163,196,108,0.4)', borderRadius: '16px', padding: '28px 36px', textAlign: 'center', flexShrink: 0 }}>
-          <div style={{ fontSize: '48px', fontWeight: '700', color: '#A3C46C', fontFamily: 'Georgia, serif' }}>120+</div>
+          <div style={{ fontSize: '48px', fontWeight: '700', color: '#A3C46C', fontFamily: 'Georgia, serif' }}>{stats ? formatCount(stats.vendors) : '—'}</div>
           <div style={{ color: 'rgba(247,242,232,0.65)', fontSize: '14px', marginTop: '4px' }}>{t('hero.activeVendors')}</div>
         </div>
 

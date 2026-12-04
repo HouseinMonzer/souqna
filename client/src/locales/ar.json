@@ -43,7 +43,13 @@
   },
   "categories": {
     "title": "تسوّق حسب الفئة",
-    "seeAll": "عرض الكل ←"
+    "seeAll": "عرض الكل ←",
+    "itemCount_zero": "{{count}} منتج",
+    "itemCount_one": "منتج واحد",
+    "itemCount_two": "منتجان",
+    "itemCount_few": "{{count}} منتجات",
+    "itemCount_many": "{{count}} منتجاً",
+    "itemCount_other": "{{count}} منتج"
   },
   "products": {
     "featured": "منتجات مميزة",
@@ -61,7 +67,13 @@
     "verified": "موثّق",
     "products": "منتج",
     "noVendors": "لا يوجد بائعون",
-    "visitStore": "زيارة المتجر"
+    "visitStore": "زيارة المتجر",
+    "productCount_zero": "{{count}} منتج",
+    "productCount_one": "منتج واحد",
+    "productCount_two": "منتجان",
+    "productCount_few": "{{count}} منتجات",
+    "productCount_many": "{{count}} منتجاً",
+    "productCount_other": "{{count}} منتج"
   },
   "footer": {
     "marketplace": "السوق",
@@ -131,7 +143,9 @@
     "placeOrder": "تأكيد الطلب",
     "orderConfirmed": "تم تأكيد الطلب!",
     "orderNumber": "طلب رقم #",
-    "fillRequired": "يرجى إدخال الاسم والعنوان والمدينة ورقم الهاتف."
+    "fillRequired": "يرجى إدخال الاسم والعنوان والمدينة ورقم الهاتف.",
+    "shipping": "الشحن",
+    "total": "المجموع"
   },
   "auth": {
     "loginTitle": "أهلاً بعودتك",
@@ -152,10 +166,62 @@
     "signIn": "سجّل دخولك"
   },
   "orders": {
-    "myOrders": "طلباتي"
+    "myOrders": "طلباتي",
+    "subtitle": "تابع كل ما طلبته من سوقنا.",
+    "empty": "لم تطلب أي شيء بعد.",
+    "itemCount_zero": "{{count}} منتج",
+    "itemCount_one": "منتج واحد",
+    "itemCount_two": "منتجان",
+    "itemCount_few": "{{count}} منتجات",
+    "itemCount_many": "{{count}} منتجاً",
+    "itemCount_other": "{{count}} منتج",
+    "backToOrders": "العودة إلى طلباتي",
+    "notFound": "الطلب غير موجود",
+    "contactVendor": "تواصل مع المتجر",
+    "tracking": "رقم التتبع",
+    "summary": "الملخص",
+    "cancelOrder": "إلغاء الطلب",
+    "cancelConfirm": "هل تريد إلغاء هذا الطلب؟ ستعود المنتجات إلى المخزون.",
+    "status": {
+      "pending": "قيد الانتظار",
+      "confirmed": "مؤكد",
+      "processing": "قيد التحضير",
+      "shipped": "تم الشحن",
+      "delivered": "تم التسليم",
+      "cancelled": "ملغى",
+      "refunded": "مسترد"
+    },
+    "payment": {
+      "pending": "غير مدفوع",
+      "paid": "مدفوع",
+      "failed": "فشل",
+      "refunded": "مسترد"
+    }
   },
   "notFound": {
     "title": "الصفحة غير موجودة",
     "message": "الصفحة التي تبحث عنها غير موجودة أو تم نقلها."
+  },
+  "vendorOrders": {
+    "all": "الكل",
+    "empty": "لا توجد طلبات هنا بعد.",
+    "cancelConfirm": "هل تريد إلغاء هذا المنتج؟ سيتم إبلاغ الزبون وإعادة الكمية إلى المخزون.",
+    "trackingPrompt": "رقم التتبع (اختياري):",
+    "action": {
+      "confirmed": "قبول",
+      "processing": "قيد التحضير",
+      "shipped": "تم الشحن",
+      "delivered": "تم التسليم",
+      "cancelled": "إلغاء"
+    }
+  },
+  "account": {
+    "title": "حسابي"
+  },
+  "stats": {
+    "products": "منتج",
+    "vendors": "متجر",
+    "customers": "زبون",
+    "cashOnDelivery": "الدفع عند الاستلام"
   }
 }

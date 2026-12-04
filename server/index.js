@@ -473,6 +473,7 @@ function mapVendor(vendor) {
     cover_public_id: vendor.coverPublicId,
     description: vendor.description,
     mission: vendor.mission || vendor.category,
+    category: vendor.category,
     location: vendor.location,
     address: vendor.address,
     email: vendor.email,
@@ -531,6 +532,7 @@ function mapCategory(category) {
     sort_order: category.sortOrder,
     is_active: category.isActive,
     created_at: category.createdAt,
+    ...(category._count ? { product_count: category._count.products } : {}),
   }
 }
 
@@ -639,6 +641,7 @@ function mapOrder(order) {
       variant_info: item.variantInfo,
       vendor_status: item.vendorStatus,
       tracking_number: item.trackingNumber,
+      product_slug: item.product?.slug || null,
       created_at: item.createdAt,
       vendors: item.vendor ? mapVendor(item.vendor) : null,
       orders: item.order ? {
@@ -663,6 +666,65 @@ async function uniqueProductSlug(name, currentId) {
   }
 }
 
+// ─── Order status rules ─────────────────────────────────────────────────────
+const ITEM_STATUS_RANK = { pending: 0, confirmed: 1, processing: 2, shipped: 3, delivered: 4 }
+// Which status a vendor may move an item to, from its current status
+const ITEM_TRANSITIONS = {
+  pending: ['confirmed', 'cancelled'],
+  confirmed: ['processing', 'shipped', 'cancelled'],
+  processing: ['shipped', 'cancelled'],
+  shipped: ['delivered'],
+  delivered: [],
+  cancelled: [],
+  refunded: [],
+}
+
+// The order's overall status follows its slowest active item
+function deriveOrderStatus(items) {
+  const active = items.filter(i => i.vendorStatus !== 'cancelled' && i.vendorStatus !== 'refunded')
+  if (active.length === 0) return 'cancelled'
+  const minRank = Math.min(...active.map(i => ITEM_STATUS_RANK[i.vendorStatus] ?? 0))
+  const maxRank = Math.max(...active.map(i => ITEM_STATUS_RANK[i.vendorStatus] ?? 0))
+  if (minRank === 0 && maxRank > 0) return 'processing'
+  return Object.keys(ITEM_STATUS_RANK).find(k => ITEM_STATUS_RANK[k] === minRank)
+}
+
+// Put stock back for items that are being cancelled
+async function restoreStock(tx, items) {
+  for (const item of items) {
+    if (item.variantId) {
+      await tx.productVariant.updateMany({ where: { id: item.variantId }, data: { stock: { increment: item.quantity } } })
+    } else {
+      await tx.product.updateMany({ where: { id: item.productId }, data: { stock: { increment: item.quantity } } })
+    }
+  }
+}
+
+// Recompute order status after item changes; COD orders become paid once delivered
+async function syncOrderStatus(tx, orderId) {
+  const order = await tx.order.findUnique({ where: { id: orderId }, include: { orderItems: true } })
+  const status = deriveOrderStatus(order.orderItems)
+  const data = { status }
+  if (status === 'delivered' && order.paymentMethod === 'cash_delivery' && order.paymentStatus === 'pending') {
+    data.paymentStatus = 'paid'
+  }
+  if (status !== order.status || data.paymentStatus) {
+    await tx.order.update({ where: { id: orderId }, data })
+  }
+  return status
+}
+
+// Sales counters move only when items are actually delivered
+async function recordDelivery(tx, item) {
+  await tx.product.update({ where: { id: item.productId }, data: { totalSold: { increment: item.quantity } } })
+  await tx.vendor.update({ where: { id: item.vendorId }, data: { totalSales: { increment: Math.round(item.totalPrice) } } })
+}
+
+const orderDetailInclude = {
+  orderItems: { include: { vendor: true, product: { select: { slug: true } } }, orderBy: { createdAt: 'asc' } },
+  customer: { include: { user: { include: { profile: true } } } },
+}
+
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true })
 })
@@ -681,9 +743,21 @@ app.post('/api/upload', uploadLimiter, authRequired, async (req, res) => {
   res.json({ url, publicId: key })
 })
 
+// Public numbers for the home page
+app.get('/api/stats', wrap(async (_req, res) => {
+  const [vendors, products, customers, orders] = await Promise.all([
+    prisma.vendor.count({ where: { status: 'active' } }),
+    prisma.product.count({ where: { status: 'active', approvalStatus: 'approved', vendor: { status: 'active' } } }),
+    prisma.customer.count(),
+    prisma.order.count({ where: { status: { not: 'cancelled' } } }),
+  ])
+  res.json({ data: { vendors, products, customers, orders } })
+}))
+
 app.get('/api/categories', async (_req, res) => {
   const categories = await prisma.category.findMany({
     where: { isActive: true },
+    include: { _count: { select: { products: { where: { status: 'active', approvalStatus: 'approved', vendor: { status: 'active' } } } } } },
     orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
   })
   res.json({ data: categories.map(mapCategory) })
@@ -1078,6 +1152,7 @@ app.post('/api/vendor/products', authRequired, requireVendor, async (req, res) =
     },
     include: { productImages: true, productVariants: true, vendor: true, category: true },
   })
+  await prisma.vendor.update({ where: { id: vendor.id }, data: { productsCount: { increment: 1 } } }).catch(() => {})
   res.status(201).json({ data: mapProduct(product) })
 })
 
@@ -1133,6 +1208,7 @@ app.delete('/api/vendor/products/:id', authRequired, requireVendor, async (req, 
   await prisma.$transaction([
     prisma.productImage.deleteMany({ where: { productId: product.id } }),
     prisma.product.update({ where: { id: product.id }, data: { status: 'deleted' } }),
+    prisma.vendor.update({ where: { id: vendor.id }, data: { productsCount: { decrement: product.status === 'deleted' ? 0 : 1 } } }),
   ])
 
   res.json({ data: true })
@@ -1339,11 +1415,87 @@ app.get('/api/orders/vendor/:vendorId', authRequired, async (req, res) => {
   res.json({ data: orderItems.map(item => mapOrder({ ...item.order, orderItems: [item] }).order_items[0]) })
 })
 
-// Vendor: update a single order item status (approve / ship / deliver / cancel)
+// Customer: my orders
+app.get('/api/orders/my', authRequired, wrap(async (req, res) => {
+  const user = await getAuthedUser(req, res)
+  if (!user) return
+  if (!user.customer) return res.json({ data: [] })
+  const orders = await prisma.order.findMany({
+    where: { customerId: user.customer.id },
+    include: { orderItems: { include: { vendor: true, product: { select: { slug: true } } } } },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+  })
+  res.json({ data: orders.map(mapOrder) })
+}))
+
+// One order: the buyer and admins see everything; a vendor sees only their own items
+app.get('/api/orders/:id', authRequired, wrap(async (req, res) => {
+  const user = await getAuthedUser(req, res)
+  if (!user) return
+  const order = await prisma.order.findFirst({
+    where: { OR: [{ id: req.params.id }, { orderNumber: req.params.id }] },
+    include: orderDetailInclude,
+  })
+  if (!order) return res.status(404).json({ message: 'Order not found' })
+  const isOwner = user.customer?.id === order.customerId
+  const isAdmin = user.profile?.role === 'admin'
+  const vendorItems = user.vendor ? order.orderItems.filter(i => i.vendorId === user.vendor.id) : []
+  if (!isOwner && !isAdmin && vendorItems.length === 0) {
+    return res.status(404).json({ message: 'Order not found' })
+  }
+  const visible = isOwner || isAdmin ? order : { ...order, orderItems: vendorItems }
+  res.json({
+    data: {
+      ...mapOrder(visible),
+      customer_email: isOwner || isAdmin ? order.customer.user.email : undefined,
+      can_cancel: isOwner && order.orderItems.every(i => i.vendorStatus === 'pending' || i.vendorStatus === 'cancelled') && order.status !== 'cancelled',
+    },
+  })
+}))
+
+// Customer: cancel an order before any vendor has accepted it
+app.post('/api/orders/:id/cancel', authRequired, wrap(async (req, res) => {
+  const user = await getAuthedUser(req, res)
+  if (!user) return
+  const order = await prisma.order.findUnique({ where: { id: req.params.id }, include: { orderItems: true } })
+  if (!order || order.customerId !== user.customer?.id) return res.status(404).json({ message: 'Order not found' })
+  const open = order.orderItems.filter(i => i.vendorStatus !== 'cancelled')
+  if (order.status === 'cancelled' || open.length === 0) return res.status(409).json({ message: 'This order is already cancelled.' })
+  if (open.some(i => i.vendorStatus !== 'pending')) {
+    return res.status(409).json({ message: 'A vendor already accepted this order, so it can no longer be cancelled here. Please contact the vendor.' })
+  }
+  await prisma.$transaction(async (tx) => {
+    await restoreStock(tx, open)
+    await tx.orderItem.updateMany({ where: { orderId: order.id }, data: { vendorStatus: 'cancelled' } })
+    await tx.order.update({ where: { id: order.id }, data: { status: 'cancelled' } })
+  })
+  const updated = await prisma.order.findUnique({ where: { id: order.id }, include: orderDetailInclude })
+  res.json({ data: mapOrder(updated) })
+}))
+
+// Vendor: orders that contain my items (only my items are returned)
+app.get('/api/vendor/orders', authRequired, wrap(async (req, res) => {
+  const user = await getAuthedUser(req, res)
+  if (!user) return
+  if (!user.vendor) return res.status(403).json({ message: 'Not a vendor' })
+  const status = queryEnum(req, res, ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'])
+  if (status === false) return
+  const vendorId = user.vendor.id
+  const orders = await prisma.order.findMany({
+    where: { orderItems: { some: { vendorId, ...(status ? { vendorStatus: status } : {}) } } },
+    include: { orderItems: { where: { vendorId }, include: { vendor: true, product: { select: { slug: true } } } } },
+    orderBy: { createdAt: 'desc' },
+    take: 200,
+  })
+  res.json({ data: orders.map(mapOrder) })
+}))
+
+// Vendor: move one of my order items forward (confirm / ship / deliver) or cancel it
 app.patch('/api/vendor/orders/:itemId/status', authRequired, wrap(async (req, res) => {
   const input = parseBody(z.object({
     status: z.enum(['confirmed', 'processing', 'shipped', 'delivered', 'cancelled']),
-    trackingNumber: z.string().optional().nullable(),
+    trackingNumber: z.string().trim().max(100).optional().nullable(),
   }), req, res)
   if (!input) return
 
@@ -1360,13 +1512,23 @@ app.patch('/api/vendor/orders/:itemId/status', authRequired, wrap(async (req, re
   })
   if (!item) return res.status(404).json({ message: 'Order item not found' })
 
-  const updated = await prisma.orderItem.update({
-    where: { id: item.id },
-    data: {
-      vendorStatus: input.status,
-      ...(input.trackingNumber !== undefined ? { trackingNumber: input.trackingNumber } : {}),
-    },
-    include: { order: true, vendor: true },
+  const allowed = ITEM_TRANSITIONS[item.vendorStatus] || []
+  if (!allowed.includes(input.status)) {
+    return res.status(409).json({ message: `Cannot change an item from "${item.vendorStatus}" to "${input.status}".` })
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.orderItem.update({
+      where: { id: item.id },
+      data: {
+        vendorStatus: input.status,
+        ...(input.trackingNumber !== undefined ? { trackingNumber: input.trackingNumber ? sanitizeText(input.trackingNumber) : null } : {}),
+      },
+    })
+    if (input.status === 'cancelled') await restoreStock(tx, [item])
+    if (input.status === 'delivered') await recordDelivery(tx, item)
+    await syncOrderStatus(tx, item.orderId)
+    return row
   })
 
   // Email buyer about the status change (fire and forget)
@@ -1381,7 +1543,7 @@ app.patch('/api/vendor/orders/:itemId/status', authRequired, wrap(async (req, re
     }).catch(console.error)
   }
 
-  res.json({ data: updated })
+  res.json({ data: { id: updated.id, vendor_status: updated.vendorStatus, tracking_number: updated.trackingNumber } })
 }))
 
 app.get('/api/admin/analytics', authRequired, requireAdmin, async (_req, res) => {
@@ -1684,11 +1846,54 @@ app.get('/api/admin/orders', authRequired, requireAdmin, async (req, res) => {
 app.patch('/api/admin/orders/:id/status', authRequired, requireAdmin, async (req, res) => {
   const input = parseBody(z.object({ status: z.enum(['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'refunded']) }), req, res)
   if (!input) return
-  const order = await prisma.order.update({
+  const existing = await prisma.order.findUnique({
     where: { id: req.params.id },
-    data: { status: input.status },
-    include: { orderItems: { include: { vendor: true } } },
+    include: { orderItems: true, customer: { include: { user: true } } },
   })
+  if (!existing) return res.status(404).json({ message: 'Order not found' })
+
+  // Admin override applies to every item that is still open
+  await prisma.$transaction(async (tx) => {
+    const open = existing.orderItems.filter(i => !['cancelled', 'refunded', 'delivered'].includes(i.vendorStatus))
+    if (input.status === 'cancelled' || input.status === 'refunded') {
+      await restoreStock(tx, open)
+    }
+    if (input.status === 'delivered') {
+      for (const item of open) await recordDelivery(tx, item)
+    }
+    if (open.length && input.status !== 'refunded') {
+      await tx.orderItem.updateMany({ where: { id: { in: open.map(i => i.id) } }, data: { vendorStatus: input.status } })
+    }
+    const data = { status: input.status }
+    if (input.status === 'delivered' && existing.paymentMethod === 'cash_delivery') data.paymentStatus = 'paid'
+    if (input.status === 'refunded') data.paymentStatus = 'refunded'
+    await tx.order.update({ where: { id: existing.id }, data })
+  })
+
+  const order = await prisma.order.findUnique({ where: { id: existing.id }, include: { orderItems: { include: { vendor: true } } } })
+  if (existing.customer?.user?.email && input.status !== existing.status) {
+    sendOrderStatusUpdate(existing.customer.user.email, {
+      orderNumber: order.orderNumber,
+      storeName: 'SouQna',
+      newStatus: input.status,
+      items: order.orderItems,
+      trackingNumber: order.trackingNumber,
+    }).catch(console.error)
+  }
+  try {
+    await prisma.auditLog.create({
+      data: {
+        actorId: req.currentUser?.id || 'system',
+        action: 'ORDER_STATUS_CHANGED',
+        targetType: 'order',
+        targetId: order.id,
+        targetName: order.orderNumber,
+        details: { from: existing.status, to: input.status },
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] || null,
+      },
+    })
+  } catch {}
   res.json({ data: mapOrder(order) })
 })
 

@@ -43,7 +43,9 @@
   },
   "categories": {
     "title": "Shop by Category",
-    "seeAll": "See all →"
+    "seeAll": "See all →",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items"
   },
   "products": {
     "featured": "Featured Products",
@@ -61,7 +63,9 @@
     "verified": "Verified",
     "products": "Products",
     "noVendors": "No vendors found",
-    "visitStore": "Visit Store"
+    "visitStore": "Visit Store",
+    "productCount_one": "{{count}} product",
+    "productCount_other": "{{count}} products"
   },
   "footer": {
     "marketplace": "Marketplace",
@@ -131,7 +135,9 @@
     "placeOrder": "Place Order",
     "orderConfirmed": "Order Confirmed!",
     "orderNumber": "Order #",
-    "fillRequired": "Please fill in your name, address, city and phone."
+    "fillRequired": "Please fill in your name, address, city and phone.",
+    "shipping": "Shipping",
+    "total": "Total"
   },
   "auth": {
     "loginTitle": "Welcome Back",
@@ -152,10 +158,58 @@
     "signIn": "Sign in"
   },
   "orders": {
-    "myOrders": "My Orders"
+    "myOrders": "My Orders",
+    "subtitle": "Track everything you ordered on SouQna.",
+    "empty": "You haven't ordered anything yet.",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items",
+    "backToOrders": "Back to my orders",
+    "notFound": "Order not found",
+    "contactVendor": "Contact store",
+    "tracking": "Tracking",
+    "summary": "Summary",
+    "cancelOrder": "Cancel order",
+    "cancelConfirm": "Cancel this order? Items go back in stock.",
+    "status": {
+      "pending": "Pending",
+      "confirmed": "Confirmed",
+      "processing": "Preparing",
+      "shipped": "Shipped",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded"
+    },
+    "payment": {
+      "pending": "Unpaid",
+      "paid": "Paid",
+      "failed": "Failed",
+      "refunded": "Refunded"
+    }
   },
   "notFound": {
     "title": "Page not found",
     "message": "The page you are looking for doesn't exist or was moved."
+  },
+  "vendorOrders": {
+    "all": "All",
+    "empty": "No orders here yet.",
+    "cancelConfirm": "Cancel this item? The customer will be notified and stock is restored.",
+    "trackingPrompt": "Tracking number (optional):",
+    "action": {
+      "confirmed": "Accept",
+      "processing": "Preparing",
+      "shipped": "Mark shipped",
+      "delivered": "Mark delivered",
+      "cancelled": "Cancel"
+    }
+  },
+  "account": {
+    "title": "My account"
+  },
+  "stats": {
+    "products": "Products",
+    "vendors": "Vendors",
+    "customers": "Customers",
+    "cashOnDelivery": "Cash on delivery"
   }
 }
