@@ -51,12 +51,12 @@ function RegisterPage() {
   }, [navigate, user])
 
   const validate = () => {
-    if (!name.trim()) return isRTL ? 'الاسم مطلوب.' : 'Name is required.'
-    if (name.trim().length < 2) return isRTL ? 'الاسم يجب أن يكون حرفين أو أكثر.' : 'Name must be at least 2 characters.'
-    if (!email.trim()) return isRTL ? 'البريد الإلكتروني مطلوب.' : 'Email is required.'
-    if (!emailPattern.test(email.trim())) return isRTL ? 'أدخل بريداً إلكترونياً صحيحاً.' : 'Enter a valid email address.'
-    if (password.length < 8) return isRTL ? 'كلمة المرور يجب أن تكون 8 أحرف على الأقل.' : 'Password must be at least 8 characters.'
-    if (password !== confirmPassword) return isRTL ? 'كلمتا المرور غير متطابقتين.' : 'Passwords do not match.'
+    if (!name.trim()) return t('account.nameRequired')
+    if (name.trim().length < 2) return t('authErrors.nameShort')
+    if (!email.trim()) return t('authErrors.emailRequired')
+    if (!emailPattern.test(email.trim())) return t('password.invalidEmail')
+    if (password.length < 8) return t('password.tooShort')
+    if (password !== confirmPassword) return t('password.mismatch')
     return ''
   }
 
@@ -79,7 +79,7 @@ function RegisterPage() {
         navigate('/dashboard', { replace: true })
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : (isRTL ? 'تعذّر إنشاء الحساب. حاول مجدداً.' : 'Unable to create your account. Please try again.'))
+      setError(err instanceof Error ? err.message : t('authErrors.registerFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -113,7 +113,7 @@ function RegisterPage() {
         <input id="password" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)}
           style={{ width: '100%', minHeight: 44, padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e0dbd0', fontSize: 15, boxSizing: 'border-box', marginBottom: 14 }} />
 
-        <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#1A2E0E', marginBottom: 6 }} htmlFor="confirm-password">{isRTL ? 'تأكيد كلمة المرور' : 'Confirm password'}</label>
+        <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#1A2E0E', marginBottom: 6 }} htmlFor="confirm-password">{t('authErrors.confirmPassword')}</label>
         <input id="confirm-password" type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
           style={{ width: '100%', minHeight: 44, padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e0dbd0', fontSize: 15, boxSizing: 'border-box', marginBottom: 18 }} />
 

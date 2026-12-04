@@ -46,7 +46,7 @@ function Navbar() {
   const langBtn = (
     <button
       onClick={toggleLanguage}
-      aria-label="Toggle language"
+      aria-label={t('nav.toggleLanguage')}
       style={{
         background: 'rgba(255,255,255,0.08)',
         border: '1px solid rgba(163,196,108,0.35)',

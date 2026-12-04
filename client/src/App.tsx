@@ -4,7 +4,6 @@ import { BrowserRouter, Routes, Route, Outlet, Navigate } from 'react-router-dom
 import Navbar from './components/Navbar'
 import Footer from './components/home/Footer'
 import HomePage from './pages/HomePage'
-import { ToastProvider } from './components/ui'
 import RequireAuth from './components/RequireAuth'
 import { useAuthStore } from './store/authStore'
 
@@ -30,6 +29,9 @@ const TermsPage = lazy(() => import('./pages/TermsPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 const OrdersPage = lazy(() => import('./pages/OrdersPage'))
 const OrderDetailPage = lazy(() => import('./pages/OrderDetailPage'))
+const AccountPage = lazy(() => import('./pages/AccountPage'))
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'))
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
 
 function MainLayout() {
   return (
@@ -39,7 +41,6 @@ function MainLayout() {
         <Outlet />
       </div>
       <Footer />
-      <ToastProvider />
     </div>
   )
 }
@@ -79,6 +80,8 @@ function App() {
           <Route path="/register/*" element={<AuthLayout><RegisterPage /></AuthLayout>} />
           <Route path="/verify-pending" element={<AuthLayout><VerifyPendingPage /></AuthLayout>} />
           <Route path="/verify-email" element={<AuthLayout><VerifyEmailPage /></AuthLayout>} />
+          <Route path="/forgot-password" element={<AuthLayout><ForgotPasswordPage /></AuthLayout>} />
+          <Route path="/reset-password" element={<AuthLayout><ResetPasswordPage /></AuthLayout>} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/admin" element={<RequireAuth requireRole="admin"><AdminDashboard /></RequireAuth>} />
           <Route element={<MainLayout />}>
@@ -93,6 +96,7 @@ function App() {
             <Route path="/checkout/:vendorId" element={<RequireAuth><CheckoutPage /></RequireAuth>} />
             <Route path="/orders" element={<RequireAuth><OrdersPage /></RequireAuth>} />
             <Route path="/orders/:id" element={<RequireAuth><OrderDetailPage /></RequireAuth>} />
+            <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />

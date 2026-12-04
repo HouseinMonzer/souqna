@@ -6,7 +6,7 @@ import { productService } from '../api/products'
 import { useCartStore } from '../store/cartStore'
 import { Stars, ProductCardSkeleton, EmptyState } from '../components/ui'
 import { useIsMobile } from '../hooks/useMediaQuery'
-import { PlatformIcon } from '../components/icons/SocialIcons'
+import { PlatformIcon } from '../components/icons/platformIcons'
 import type { Vendor, Product, Category } from '../types/database.types'
 
 
@@ -38,13 +38,13 @@ function VendorProfilePage() {
         const productsData = vendorData ? await productService.getByVendor(vendorData.id) : []
         setVendor(vendorData)
         setProducts(productsData ?? [])
-        if (vendorData) document.title = `${vendorData.store_name} | SouqNa`
+        if (vendorData) document.title = `${vendorData.store_name} | SouQna`
       } finally {
         setLoading(false)
       }
     }
     fetchData()
-  }, [slug])
+  }, [slug, t])
 
   const categories = useMemo<Category[]>(() => {
     const seen = new Set<string>()
@@ -163,7 +163,7 @@ function VendorProfilePage() {
           }} />
 
           {/* Breadcrumb */}
-          <div style={{ position: 'absolute', top: '20px', left: '24px', right: '24px', maxWidth: '1200px', margin: '0 auto', display: 'flex', gap: '8px', fontSize: '13px' }}>
+          <div style={{ position: 'absolute', top: '20px', insetInline: '24px', maxWidth: '1200px', margin: '0 auto', display: 'flex', gap: '8px', fontSize: '13px' }}>
             <span onClick={() => navigate('/')} style={{ color: 'rgba(255,255,255,0.65)', cursor: 'pointer' }}>{t('nav.home')}</span>
             <span style={{ color: 'rgba(255,255,255,0.4)' }}>{isRTL ? '‹' : '›'}</span>
             <span onClick={() => navigate('/vendors')} style={{ color: 'rgba(255,255,255,0.65)', cursor: 'pointer' }}>{t('nav.vendors')}</span>
@@ -228,7 +228,7 @@ function VendorProfilePage() {
 
               {/* Social links inline with the meta row so they sit beside WhatsApp/Website */}
               {allSocialLinks.length > 0 && (
-                <span style={{ display: 'inline-flex', gap: '8px', marginLeft: 'auto' }}>
+                <span style={{ display: 'inline-flex', gap: '8px', marginInlineStart: 'auto' }}>
                   {allSocialLinks.map(sl => {
                     const Icon = PlatformIcon[sl.platform] || PlatformIcon.instagram
                     return (
@@ -343,7 +343,7 @@ function VendorProfilePage() {
           </div>
 
           {filteredProducts.length === 0 ? (
-            <EmptyState icon="🔍" title="No products found" message={search ? `No results for "${search}"` : 'No products in this category yet.'} />
+            <EmptyState icon="🔍" title={t('vendorPage.noProducts')} message={search ? t('vendorPage.noResults', { search }) : t('vendorPage.emptyCategory')} />
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '18px' }}>
               {filteredProducts.map((product) => {
@@ -385,7 +385,7 @@ function VendorProfilePage() {
                         : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: '56px' }}>🛍️</div>}
 
                       {/* Badges */}
-                      <div style={{ position: 'absolute', top: '8px', left: '8px', display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                      <div style={{ position: 'absolute', top: '8px', insetInlineStart: '8px', display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                         {discount > 0 && (
                           <span style={{ backgroundColor: '#ef4444', color: '#fff', fontSize: '11px', fontWeight: '700', padding: '3px 8px', borderRadius: '6px' }}>
                             -{discount}%
@@ -414,7 +414,7 @@ function VendorProfilePage() {
                             ${Number(product.price).toFixed(2)}
                           </span>
                           {product.compare_price && product.compare_price > product.price && (
-                            <span style={{ fontSize: '13px', color: '#9ca3af', textDecoration: 'line-through', marginLeft: '6px' }}>
+                            <span style={{ fontSize: '13px', color: '#9ca3af', textDecoration: 'line-through', marginInlineStart: '6px' }}>
                               ${Number(product.compare_price).toFixed(2)}
                             </span>
                           )}
@@ -451,7 +451,7 @@ function VendorProfilePage() {
           onMouseEnter={e => { e.currentTarget.style.borderColor = '#5C8A2E'; e.currentTarget.style.color = '#2D4A1E' }}
           onMouseLeave={e => { e.currentTarget.style.borderColor = '#e0dbd0'; e.currentTarget.style.color = '#7a8a6e' }}
         >
-          ← Back to Vendors
+          {isRTL ? '→' : '←'} {t('vendors.title')}
         </Link>
       </div>
     </div>

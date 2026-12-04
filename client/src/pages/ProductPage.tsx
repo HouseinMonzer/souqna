@@ -1,10 +1,12 @@
-import { useParams, useNavigate } from 'react-router-dom'
+import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { productService } from '../api/products'
 import { useCartStore } from '../store/cartStore'
 import { Skeleton } from '../components/ui'
 import { useIsMobile } from '../hooks/useMediaQuery'
+import ProductReviews from '../components/ProductReviews'
+import { toCartProduct } from '../lib/cart'
 import type { Product, ProductImage, ProductVariant } from '../types/database.types'
 
 function Stars({ rating }: { rating: number }) {
@@ -51,7 +53,7 @@ function ProductPage() {
   }, [slug])
 
   useEffect(() => {
-    if (product) document.title = `${product.name} | SouqNa`
+    if (product) document.title = `${product.name} | SouQna`
   }, [product])
 
   if (loading) {
@@ -88,22 +90,9 @@ function ProductPage() {
   const displayPrice = product.price + (selectedVariant?.price_adjustment || 0)
 
   const handleAddToCart = () => {
-    const vendor = (product as any).vendor || product.vendors
-    if (!vendor) return
-    addItem({
-      id: product.id,
-      name: product.name,
-      slug: product.slug,
-      price: displayPrice,
-      compare_price: product.compare_price,
-      rating: product.rating,
-      total_reviews: product.total_reviews,
-      total_sold: product.total_sold,
-      featured: product.featured,
-      primary_image: selectedImage || (product as any).primary_image,
-      vendor: { id: vendor.id, store_name: vendor.store_name, slug: vendor.slug },
-      category: (product as any).category || product.categories || null,
-    }, qty, selectedVariant)
+    const item = toCartProduct(product)
+    if (!item) return
+    addItem({ ...item, price: displayPrice, primary_image: selectedImage || item.primary_image }, qty, selectedVariant)
     setAdded(true)
     setTimeout(() => setAdded(false), 2000)
   }
@@ -115,10 +104,10 @@ function ProductPage() {
       <div style={{ backgroundColor: '#fff', borderBottom: '1px solid #e0dbd0' }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '12px 24px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#7a8a6e' }}>
-            <span onClick={() => navigate('/')} style={{ cursor: 'pointer', color: '#5C8A2E' }}>Home</span>
-            <span>›</span>
-            <span onClick={() => navigate('/shop')} style={{ cursor: 'pointer', color: '#5C8A2E' }}>Shop</span>
-            <span>›</span>
+            <Link to="/" style={{ color: '#5C8A2E', textDecoration: 'none' }}>{t('nav.home')}</Link>
+            <span aria-hidden="true">{isRTL ? '‹' : '›'}</span>
+            <Link to="/shop" style={{ color: '#5C8A2E', textDecoration: 'none' }}>{t('nav.shop')}</Link>
+            <span aria-hidden="true">{isRTL ? '‹' : '›'}</span>
             <span style={{ color: '#1A2E0E' }}>{product.name}</span>
           </div>
         </div>
@@ -172,13 +161,13 @@ function ProductPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <Stars rating={Number(product.rating)} />
               <span style={{ fontSize: '15px', fontWeight: '600', color: '#1A2E0E' }}>{Number(product.rating).toFixed(1)}</span>
-              <span style={{ fontSize: '14px', color: '#7a8a6e' }}>({product.total_reviews} reviews)</span>
+              <a href="#reviews-title" style={{ fontSize: '14px', color: '#7a8a6e' }}>({t('reviews.count', { count: product.total_reviews })})</a>
             </div>
 
             <div style={{ fontSize: '36px', fontWeight: '700', color: '#2D4A1E', fontFamily: 'Georgia, serif' }}>
               ${displayPrice.toFixed(2)}
               {product.compare_price && (
-                <span style={{ fontSize: '20px', color: '#7a8a6e', textDecoration: 'line-through', marginLeft: '12px' }}>
+                <span style={{ fontSize: '20px', color: '#7a8a6e', textDecoration: 'line-through', marginInlineStart: '12px' }}>
                   ${Number(product.compare_price).toFixed(2)}
                 </span>
               )}
@@ -225,7 +214,7 @@ function ProductPage() {
             {/* Variants */}
             {product.product_variants && product.product_variants.length > 0 && (
               <div>
-                <p style={{ fontSize: '14px', fontWeight: '600', color: '#1A2E0E', marginBottom: '8px' }}>Options:</p>
+                <p style={{ fontSize: '14px', fontWeight: '600', color: '#1A2E0E', marginBottom: '8px' }}>{t('product.options')}</p>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   {product.product_variants.map((v: ProductVariant) => (
                     <button
@@ -294,14 +283,14 @@ function ProductPage() {
                 <div>
                   <div style={{ fontSize: '14px', fontWeight: '600', color: '#1A2E0E' }}>
                     {product.vendors.store_name}
-                    {product.vendors.verified && <span style={{ color: '#5C8A2E', marginLeft: '6px' }}>✓</span>}
+                    {product.vendors.verified && <span style={{ color: '#5C8A2E', marginInlineStart: '6px' }}>✓</span>}
                   </div>
                   <div style={{ fontSize: '12px', color: '#7a8a6e' }}>★ {Number(product.vendors.rating).toFixed(1)} · {t('vendors.visitStore')} {isRTL ? '←' : '→'}</div>
                 </div>
               </div>
             )}
 
-            <button onClick={() => navigate(-1)} style={{ backgroundColor: 'transparent', color: '#7a8a6e', border: 'none', fontSize: '14px', cursor: 'pointer', textAlign: isRTL ? 'right' : 'left', padding: '0' }}>
+            <button onClick={() => navigate(-1)} style={{ backgroundColor: 'transparent', color: '#7a8a6e', border: 'none', fontSize: '14px', cursor: 'pointer', textAlign: 'start', padding: '0' }}>
               {isRTL ? '→' : '←'} {t('common.back')}
             </button>
           </div>
@@ -314,6 +303,11 @@ function ProductPage() {
             <p style={{ fontSize: '15px', color: '#4a5a3e', lineHeight: '1.8' }}>{product.description}</p>
           </div>
         )}
+
+        <ProductReviews
+          productId={product.id}
+          onRatingChange={(average, count) => setProduct(p => (p ? { ...p, rating: average, total_reviews: count } : p))}
+        />
 
         {/* Related */}
         {related.length > 0 && (

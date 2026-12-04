@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useCartStore } from '../store/cartStore'
@@ -8,7 +9,7 @@ import { useIsMobile } from '../hooks/useMediaQuery'
 function CartPage() {
   const { t, i18n } = useTranslation()
   const isRTL = i18n.language?.startsWith('ar')
-  document.title = `${t('cart.title')} | SouQna`
+  useEffect(() => { document.title = `${t('cart.title')} | SouQna` }, [t])
   const navigate = useNavigate()
   const user = useAuthStore(s => s.user)
   const { vendorCarts, removeItem, updateQty, clearCart, total, vendorTotal } = useCartStore()
@@ -139,7 +140,7 @@ function CartPage() {
                       </div>
 
                       {/* Price + Remove */}
-                      <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                      <div style={{ textAlign: 'end', flexShrink: 0 }}>
                         <p style={{ fontSize: '16px', fontWeight: '700', color: '#1A2E0E', fontFamily: 'Georgia, serif', margin: '0 0 6px' }}>
                           ${(product.price * quantity).toFixed(2)}
                         </p>

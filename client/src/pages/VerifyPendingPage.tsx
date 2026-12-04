@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { apiFetch } from '../lib/api'
 
 const s = {
@@ -21,6 +22,8 @@ const s = {
 function VerifyPendingPage() {
   const [params] = useSearchParams()
   const email = params.get('email') || ''
+  const { t, i18n } = useTranslation()
+  const isRTL = i18n.language?.startsWith('ar')
 
   const [sending, setSending] = useState(false)
   const [cooldown, setCooldown] = useState(0)
@@ -37,7 +40,7 @@ function VerifyPendingPage() {
         method: 'POST',
         body: JSON.stringify({ email }),
       })
-      setSuccess('Verification email sent! Check your inbox.')
+      setSuccess(t('verify.sent'))
       // Start 60s countdown
       setCooldown(60)
       const interval = setInterval(() => {
@@ -47,7 +50,7 @@ function VerifyPendingPage() {
         })
       }, 1000)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to resend. Please try again.'
+      const msg = err instanceof Error ? err.message : t('verify.resendFailed')
       setError(msg)
     } finally {
       setSending(false)
@@ -55,42 +58,38 @@ function VerifyPendingPage() {
   }
 
   return (
-    <div style={s.page}>
+    <div style={s.page} dir={isRTL ? 'rtl' : 'ltr'}>
       <div style={s.card}>
-        <div>
+        <div dir="ltr">
           <span style={{ ...s.logo, color: '#2D4A1E' }}>Souq</span>
           <span style={{ ...s.logo, color: '#5C8A2E' }}>na</span>
         </div>
 
         <div style={s.icon}>📬</div>
-        <h1 style={s.h1}>Check your inbox</h1>
-        <p style={s.p}>
-          We've sent a verification link to:
-        </p>
-        {email && <div style={s.emailBadge}>{email}</div>}
-        <p style={s.p}>
-          Click the link in the email to activate your account. The link expires in 24 hours.
-        </p>
+        <h1 style={s.h1}>{t('verify.checkInbox')}</h1>
+        <p style={s.p}>{t('verify.sentTo')}</p>
+        {email && <div style={s.emailBadge} dir="ltr">{email}</div>}
+        <p style={s.p}>{t('verify.clickLink')}</p>
 
         {success && <div role="status" style={s.success}>{success}</div>}
         {error && <div role="alert" style={s.error}>{error}</div>}
 
         <hr style={s.divider} />
 
-        <p style={{ ...s.p, margin: '0 0 12px', fontSize: 14 }}>Didn't receive it? Check your spam folder, or:</p>
+        <p style={{ ...s.p, margin: '0 0 12px', fontSize: 14 }}>{t('verify.notReceived')}</p>
 
         <button
           onClick={handleResend}
           disabled={sending || cooldown > 0 || !email}
           style={{ ...s.btn, ...(sending || cooldown > 0 ? s.btnDisabled : {}) }}
         >
-          {sending ? 'Sending…' : cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend verification email'}
+          {sending ? t('verify.sending') : cooldown > 0 ? t('verify.resendIn', { seconds: cooldown }) : t('verify.resend')}
         </button>
 
         <hr style={s.divider} />
 
         <p style={s.small}>
-          <Link to="/login" style={{ color: '#5C8A2E', fontWeight: 700, textDecoration: 'none' }}>← Back to sign in</Link>
+          <Link to="/login" style={{ color: '#5C8A2E', fontWeight: 700, textDecoration: 'none' }}>{isRTL ? '→' : '←'} {t('password.backToLogin')}</Link>
         </p>
       </div>
     </div>

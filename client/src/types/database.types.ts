@@ -23,6 +23,8 @@ export type ProfileUpdate = Partial<Pick<Profile, 'full_name' | 'avatar_url' | '
 export interface Customer {
   id: string
   user_id: string
+  address?: string | null
+  city?: string | null
   created_at: string
 }
 

@@ -47,7 +47,7 @@ function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [error, setError] = useState(searchParams.get('error') === 'google' ? (isRTL ? 'فشل تسجيل الدخول عبر Google. حاول مجدداً.' : 'Google sign-in failed. Please try again.') : '')
+  const [error, setError] = useState(searchParams.get('error') === 'google' ? t('authErrors.oauthFailed') : '')
   const [submitting, setSubmitting] = useState(false)
   const [needsVerification, setNeedsVerification] = useState(false)
   const [resending, setResending] = useState(false)
@@ -67,9 +67,9 @@ function LoginPage() {
   }
 
   const validate = () => {
-    if (!email.trim()) return isRTL ? 'البريد الإلكتروني مطلوب.' : 'Email is required.'
-    if (!emailPattern.test(email.trim())) return isRTL ? 'أدخل بريداً إلكترونياً صحيحاً.' : 'Enter a valid email address.'
-    if (!password) return isRTL ? 'كلمة المرور مطلوبة.' : 'Password is required.'
+    if (!email.trim()) return t('authErrors.emailRequired')
+    if (!emailPattern.test(email.trim())) return t('password.invalidEmail')
+    if (!password) return t('authErrors.passwordRequired')
     return ''
   }
 
@@ -107,7 +107,7 @@ function LoginPage() {
         method: 'POST',
         body: JSON.stringify({ email: email.trim() }),
       })
-      setResendMsg(isRTL ? 'تم إرسال رابط التفعيل! تحقق من بريدك.' : 'Verification email sent! Check your inbox.')
+      setResendMsg(t('verify.sent'))
       setResendCooldown(60)
       const iv = setInterval(() => {
         setResendCooldown(prev => {
@@ -116,7 +116,7 @@ function LoginPage() {
         })
       }, 1000)
     } catch {
-      setResendMsg(isRTL ? 'فشل الإرسال. حاول مجدداً.' : 'Failed to resend. Please try again.')
+      setResendMsg(t('verify.resendFailed'))
     } finally {
       setResending(false)
     }
@@ -140,7 +140,7 @@ function LoginPage() {
 
         {needsVerification && (
           <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 10, padding: '12px 14px', marginBottom: 16, fontSize: 14 }}>
-            <p style={{ margin: '0 0 8px', color: '#92400e', fontWeight: 600 }}>{isRTL ? 'البريد الإلكتروني غير مفعّل' : 'Email not verified'}</p>
+            <p style={{ margin: '0 0 8px', color: '#92400e', fontWeight: 600 }}>{t('authErrors.notVerified')}</p>
             {resendMsg
               ? <p style={{ margin: 0, color: '#5C8A2E', fontWeight: 600 }}>{resendMsg}</p>
               : (
@@ -150,7 +150,7 @@ function LoginPage() {
                   disabled={resending || resendCooldown > 0}
                   style={{ background: 'none', border: 'none', padding: 0, color: '#5C8A2E', fontWeight: 700, fontSize: 14, cursor: resending || resendCooldown > 0 ? 'default' : 'pointer', opacity: resending || resendCooldown > 0 ? 0.6 : 1 }}
                 >
-                  {resending ? (isRTL ? 'جاري الإرسال…' : 'Sending…') : resendCooldown > 0 ? (isRTL ? `إعادة الإرسال خلال ${resendCooldown}ث` : `Resend in ${resendCooldown}s`) : (isRTL ? 'أعد إرسال رابط التفعيل ←' : 'Resend verification email →')}
+                  {resending ? t('verify.sending') : resendCooldown > 0 ? t('verify.resendIn', { seconds: resendCooldown }) : `${t('verify.resend')} ${isRTL ? '←' : '→'}`}
                 </button>
               )
             }
@@ -161,15 +161,18 @@ function LoginPage() {
         <input id="email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)}
           style={{ width: '100%', minHeight: 44, padding: '10px 12px', borderRadius: 10, border: '1.5px solid #e0dbd0', fontSize: 15, boxSizing: 'border-box', marginBottom: 14 }} />
 
-        <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#1A2E0E', marginBottom: 6 }} htmlFor="password">{t('auth.password')}</label>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
+          <label style={{ fontSize: 13, fontWeight: 700, color: '#1A2E0E' }} htmlFor="password">{t('auth.password')}</label>
+          <Link to="/forgot-password" style={{ fontSize: 13, color: '#5C8A2E', fontWeight: 600, textDecoration: 'none' }}>{t('password.forgotLink')}</Link>
+        </div>
         <div style={{ position: 'relative', marginBottom: 18 }}>
           <input id="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}
-            style={{ width: '100%', minHeight: 44, padding: isRTL ? '10px 12px 10px 44px' : '10px 44px 10px 12px', borderRadius: 10, border: '1.5px solid #e0dbd0', fontSize: 15, boxSizing: 'border-box' }} />
+            style={{ width: '100%', minHeight: 44, paddingBlock: 10, paddingInlineStart: 12, paddingInlineEnd: 44, borderRadius: 10, border: '1.5px solid #e0dbd0', fontSize: 15, boxSizing: 'border-box' }} />
           <button type="button" onClick={() => setShowPassword(s => !s)}
-            aria-label={showPassword ? (isRTL ? 'إخفاء كلمة المرور' : 'Hide password') : (isRTL ? 'إظهار كلمة المرور' : 'Show password')}
+            aria-label={showPassword ? t('authErrors.hidePassword') : t('authErrors.showPassword')}
             style={{
               position: 'absolute', top: '50%', transform: 'translateY(-50%)',
-              [isRTL ? 'left' : 'right']: 8,
+              insetInlineEnd: 8,
               width: 32, height: 32, padding: 0, border: 'none', borderRadius: 8,
               backgroundColor: 'transparent', cursor: 'pointer', color: '#5C8A2E',
               display: 'flex', alignItems: 'center', justifyContent: 'center',

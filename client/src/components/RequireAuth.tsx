@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '../store/authStore'
 import type { UserRole } from '../types/database.types'
 
@@ -24,8 +25,9 @@ export function RequireAuth({ children, requireRole }: RequireAuthProps) {
   const user = useAuthStore(s => s.user)
   const loading = useAuthStore(s => s.loading)
   const location = useLocation()
+  const { t } = useTranslation()
 
-  if (loading) return <FullPageSpinner label="Loading..." />
+  if (loading) return <FullPageSpinner label={t('common.loading')} />
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
 
   if (requireRole && user.profile?.role !== requireRole) return <Navigate to="/" replace />

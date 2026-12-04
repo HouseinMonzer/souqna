@@ -31,7 +31,8 @@ const {
 const app = express()
 // Railway / Vercel sit behind a proxy: needed for correct client IPs (rate limits) and secure cookies
 app.set('trust proxy', 1)
-const prisma = new PrismaClient()
+// Neon can take a few seconds per query when it wakes up; Prisma's 5s transaction default is too tight
+const prisma = new PrismaClient({ transactionOptions: { maxWait: 10_000, timeout: 30_000 } })
 const PORT = process.env.PORT || 4000
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN
 const IS_PROD = process.env.NODE_ENV === 'production'
@@ -133,7 +134,12 @@ app.use(express.json({ limit: '8mb' }))
 app.use(cookieParser())
 
 // ─── Global rate limit (broad safety net) + per-route limiters below ────────
+// Test scripts start the API with DISABLE_RATE_LIMIT=1; it is ignored in production
+const RATE_LIMIT_OFF = !IS_PROD && process.env.DISABLE_RATE_LIMIT === '1'
+const skipRateLimit = () => RATE_LIMIT_OFF
+
 app.use(rateLimit({
+  skip: skipRateLimit,
   windowMs: 60_000,
   limit: IS_PROD ? 120 : 240,
   standardHeaders: 'draft-7',
@@ -143,16 +149,19 @@ app.use(rateLimit({
 
 // Stricter limiters for sensitive endpoints
 const authLimiter = rateLimit({
+  skip: skipRateLimit,
   windowMs: 60_000, limit: 8,
   standardHeaders: 'draft-7', legacyHeaders: false,
   message: { message: 'Too many auth attempts. Please wait a minute.' },
 })
 const orderLimiter = rateLimit({
+  skip: skipRateLimit,
   windowMs: 60_000, limit: 20,
   standardHeaders: 'draft-7', legacyHeaders: false,
   message: { message: 'Too many orders submitted. Please slow down.' },
 })
 const uploadLimiter = rateLimit({
+  skip: skipRateLimit,
   windowMs: 60_000, limit: 30,
   standardHeaders: 'draft-7', legacyHeaders: false,
   message: { message: 'Upload rate limit exceeded.' },
@@ -327,13 +336,19 @@ app.get('/api/auth/facebook/callback', (req, res, next) => {
 
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next)
 
-// Make Express 4 handle async route errors automatically (like Express 5)
+// Make Express 4 send async route errors to the error handler (like Express 5).
+// Express 4's own handle_request ignores the handler's return value, so it has to be replaced, not wrapped:
+// otherwise a rejected promise leaves the request hanging with no response.
 const Layer = require('express/lib/router/layer')
-const origHandle = Layer.prototype.handle_request
-Layer.prototype.handle_request = function(req, res, next) {
-  const rv = origHandle.call(this, req, res, next)
-  if (rv && typeof rv.then === 'function') rv.catch(next)
-  return rv
+Layer.prototype.handle_request = function handle(req, res, next) {
+  const fn = this.handle
+  if (fn.length > 3) return next() // error-handling middleware
+  try {
+    const result = fn(req, res, next)
+    if (result && typeof result.then === 'function') result.catch(next)
+  } catch (err) {
+    next(err)
+  }
 }
 
 function slugify(value) {
@@ -450,6 +465,8 @@ function mapCustomer(customer) {
   return {
     id: customer.id,
     user_id: customer.userId,
+    address: customer.address ?? null,
+    city: customer.city ?? null,
     created_at: customer.createdAt,
   }
 }
@@ -1076,6 +1093,46 @@ app.get('/api/auth/verify-email', wrap(async (req, res) => {
 
   setAuthCookie(res, verified)
   res.json({ message: 'Email verified! Welcome to SouQna.', user: mapAuthUser(verified) })
+}))
+
+// ─── Password reset ──────────────────────────────────────────────────────────
+// Only a SHA-256 hash of the reset token is stored, so a leaked database row cannot be used to reset a password.
+const RESET_TTL_MS = 60 * 60 * 1000
+const hashToken = token => crypto.createHash('sha256').update(token).digest('hex')
+const passwordSchema = z.string().min(8, 'Password must be at least 8 characters').max(200)
+
+app.post('/api/auth/forgot-password', authLimiter, wrap(async (req, res) => {
+  const input = parseBody(z.object({ email: z.string().trim().toLowerCase().email('Enter a valid email address') }), req, res)
+  if (!input) return
+  // Same answer whether or not the account exists
+  const reply = { message: 'If an account exists for this email, we sent a link to reset the password.' }
+  const user = await prisma.user.findUnique({ where: { email: input.email }, include: { profile: true } })
+  if (!user) return res.json(reply)
+  const issuedAt = user.passwordResetExpiry ? user.passwordResetExpiry.getTime() - RESET_TTL_MS : 0
+  if (Date.now() - issuedAt < 60_000) return res.json(reply) // one email per minute
+
+  const token = crypto.randomBytes(32).toString('hex')
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordResetToken: hashToken(token), passwordResetExpiry: new Date(Date.now() + RESET_TTL_MS) },
+  })
+  sendPasswordResetEmail(user.email, user.profile?.fullName, token).catch(console.error)
+  res.json(reply)
+}))
+
+app.post('/api/auth/reset-password', authLimiter, wrap(async (req, res) => {
+  const input = parseBody(z.object({ token: z.string().min(20).max(200), password: passwordSchema }), req, res)
+  if (!input) return
+  const user = await prisma.user.findFirst({
+    where: { passwordResetToken: hashToken(input.token), passwordResetExpiry: { gt: new Date() } },
+  })
+  if (!user) return res.status(400).json({ message: 'This reset link is invalid or has expired. Please request a new one.' })
+  await prisma.user.update({
+    where: { id: user.id },
+    // Opening the emailed link proves the address, so the account counts as verified too
+    data: { passwordHash: await bcrypt.hash(input.password, 12), passwordResetToken: null, passwordResetExpiry: null, isVerified: true },
+  })
+  res.json({ message: 'Your password has been changed. You can sign in now.' })
 }))
 
 app.post('/api/auth/resend-verification', authLimiter, wrap(async (req, res) => {
@@ -2239,6 +2296,259 @@ app.get('/api/subscriptions/my', authRequired, async (req, res) => {
   })
   res.json({ data: mapSubscription(sub) })
 })
+
+// ─── ACCOUNT: own profile ───────────────────────────────────────────────────
+const optionalText = max => z.string().trim().max(max).nullable().optional()
+const cleanOptional = value => (value === undefined ? undefined : value ? sanitizeText(value) : null)
+
+app.patch('/api/me', authRequired, wrap(async (req, res) => {
+  const input = parseBody(z.object({
+    fullName: z.string().trim().min(2, 'Name must be at least 2 characters').max(100).optional(),
+    phone: optionalText(30),
+    address: optionalText(300),
+    city: optionalText(100),
+  }), req, res)
+  if (!input) return
+  const user = await getAuthedUser(req, res)
+  if (!user) return
+
+  const profile = { fullName: input.fullName ? sanitizeText(input.fullName) : undefined, phone: cleanOptional(input.phone) }
+  const customer = { address: cleanOptional(input.address), city: cleanOptional(input.city) }
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      profile: { upsert: { create: { ...profile, role: 'customer' }, update: profile } },
+      ...(customer.address !== undefined || customer.city !== undefined
+        ? { customer: { upsert: { create: customer, update: customer } } }
+        : {}),
+    },
+    include: authUserInclude,
+  })
+  res.json({ user: mapAuthUser(updated) })
+}))
+
+app.post('/api/me/password', authLimiter, authRequired, wrap(async (req, res) => {
+  const input = parseBody(z.object({ currentPassword: z.string().max(200).optional(), newPassword: passwordSchema }), req, res)
+  if (!input) return
+  const user = await getAuthedUser(req, res)
+  if (!user) return
+  // Accounts made with Google/Facebook have no password yet and may set one directly
+  if (user.passwordHash && !(input.currentPassword && await bcrypt.compare(input.currentPassword, user.passwordHash))) {
+    return res.status(400).json({ message: 'Your current password is not correct.' })
+  }
+  await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(input.newPassword, 12) } })
+  res.json({ message: 'Password updated.' })
+}))
+
+// ─── REVIEWS ────────────────────────────────────────────────────────────────
+// A customer may review a product once, and only after an order item for it was delivered.
+function mapReview(review) {
+  const name = (review.customer?.user?.profile?.fullName || '').trim().split(/\s+/)
+  const author = name[0] ? `${name[0]}${name[1] ? ` ${name[1][0]}.` : ''}` : 'Customer'
+  return {
+    id: review.id,
+    product_id: review.productId,
+    rating: review.rating,
+    comment: review.comment,
+    author,
+    created_at: review.createdAt,
+    updated_at: review.updatedAt,
+  }
+}
+const reviewInclude = { customer: { select: { user: { select: { profile: { select: { fullName: true } } } } } } }
+
+// Recomputed from all reviews each time, so it needs no transaction: the last call always writes the right totals
+async function refreshRatings(productId, vendorId) {
+  const [p, v] = await Promise.all([
+    prisma.review.aggregate({ where: { productId }, _avg: { rating: true }, _count: { _all: true } }),
+    prisma.review.aggregate({ where: { vendorId }, _avg: { rating: true }, _count: { _all: true } }),
+  ])
+  const round = n => Math.round((n || 0) * 10) / 10
+  await Promise.all([
+    prisma.product.update({ where: { id: productId }, data: { rating: round(p._avg.rating), totalReviews: p._count._all } }),
+    prisma.vendor.update({ where: { id: vendorId }, data: { rating: round(v._avg.rating), totalReviews: v._count._all } }),
+  ])
+}
+
+async function hasDeliveredItem(customerId, productId) {
+  if (!customerId) return false
+  const item = await prisma.orderItem.findFirst({
+    where: { productId, vendorStatus: 'delivered', order: { customerId } },
+    select: { id: true },
+  })
+  return Boolean(item)
+}
+
+app.get('/api/products/:id/reviews', wrap(async (req, res) => {
+  const productId = String(req.params.id)
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1)
+  const limit = 10
+  const [reviews, total, groups, viewer] = await Promise.all([
+    prisma.review.findMany({ where: { productId }, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit, include: reviewInclude }),
+    prisma.review.count({ where: { productId } }),
+    prisma.review.groupBy({ by: ['rating'], where: { productId }, _count: { _all: true } }),
+    getOptionalUser(req),
+  ])
+  const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+  let sum = 0
+  for (const g of groups) { distribution[g.rating] = g._count._all; sum += g.rating * g._count._all }
+
+  const customerId = viewer?.customer?.id
+  const mine = customerId
+    ? await prisma.review.findUnique({ where: { productId_customerId: { productId, customerId } }, include: reviewInclude })
+    : null
+  res.json({
+    data: reviews.map(mapReview),
+    total,
+    page,
+    totalPages: Math.max(1, Math.ceil(total / limit)),
+    summary: { average: total ? Math.round((sum / total) * 10) / 10 : 0, count: total, distribution },
+    mine: mine ? mapReview(mine) : null,
+    canReview: Boolean(mine) || await hasDeliveredItem(customerId, productId),
+  })
+}))
+
+app.post('/api/products/:id/reviews', authRequired, wrap(async (req, res) => {
+  const input = parseBody(z.object({
+    rating: z.number().int().min(1).max(5),
+    comment: z.string().trim().max(1000).optional().nullable(),
+  }), req, res)
+  if (!input) return
+  const user = await getAuthedUser(req, res)
+  if (!user) return
+  if (!user.customer) return res.status(403).json({ message: 'Only customers can write reviews.' })
+  const product = await prisma.product.findUnique({ where: { id: String(req.params.id) }, select: { id: true, vendorId: true } })
+  if (!product) return res.status(404).json({ message: 'Product not found.' })
+  if (!(await hasDeliveredItem(user.customer.id, product.id))) {
+    return res.status(403).json({ message: 'You can review a product after your order for it has been delivered.' })
+  }
+
+  const data = { rating: input.rating, comment: input.comment ? sanitizeText(input.comment) : null }
+  const review = await prisma.review.upsert({
+    where: { productId_customerId: { productId: product.id, customerId: user.customer.id } },
+    create: { ...data, productId: product.id, vendorId: product.vendorId, customerId: user.customer.id },
+    update: data,
+    include: reviewInclude,
+  })
+  await refreshRatings(product.id, product.vendorId)
+  res.status(201).json({ data: mapReview(review) })
+}))
+
+app.delete('/api/products/:id/reviews/mine', authRequired, wrap(async (req, res) => {
+  const user = await getAuthedUser(req, res)
+  if (!user) return
+  const customerId = user.customer?.id
+  const review = customerId && await prisma.review.findUnique({ where: { productId_customerId: { productId: String(req.params.id), customerId } } })
+  if (!review) return res.status(404).json({ message: 'Review not found.' })
+  await prisma.review.delete({ where: { id: review.id } })
+  await refreshRatings(review.productId, review.vendorId)
+  res.json({ message: 'Review deleted.' })
+}))
+
+app.delete('/api/admin/reviews/:id', authRequired, requireAdmin, wrap(async (req, res) => {
+  const review = await prisma.review.findUnique({ where: { id: String(req.params.id) }, include: { product: { select: { name: true } } } })
+  if (!review) return res.status(404).json({ message: 'Review not found.' })
+  await prisma.review.delete({ where: { id: review.id } })
+  await refreshRatings(review.productId, review.vendorId)
+  try {
+    await prisma.auditLog.create({
+      data: {
+        actorId: req.currentUser?.id || 'system',
+        action: 'REVIEW_DELETED',
+        targetType: 'review',
+        targetId: review.id,
+        targetName: review.product?.name || 'Review',
+        details: { rating: review.rating, comment: review.comment || undefined },
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] || null,
+      },
+    })
+  } catch { /* audit table may be missing on old databases */ }
+  res.json({ message: 'Review deleted.' })
+}))
+
+// ─── VENDOR: Analytics ──────────────────────────────────────────────────────
+app.get('/api/vendor/analytics', authRequired, requireVendor, wrap(async (req, res) => {
+  const vendorId = req.currentUser.vendor.id
+  const days = 14
+  const since = new Date()
+  since.setHours(0, 0, 0, 0)
+  since.setDate(since.getDate() - (days - 1))
+
+  const [byStatus, orders, recent, topProducts, productStatus, vendor] = await Promise.all([
+    prisma.orderItem.groupBy({ by: ['vendorStatus'], where: { vendorId }, _sum: { totalPrice: true, quantity: true }, _count: { _all: true } }),
+    prisma.orderItem.findMany({ where: { vendorId }, distinct: ['orderId'], select: { orderId: true } }),
+    prisma.orderItem.findMany({
+      where: { vendorId, createdAt: { gte: since }, vendorStatus: { notIn: ['cancelled', 'refunded'] } },
+      select: { createdAt: true, totalPrice: true },
+    }),
+    prisma.product.findMany({
+      where: { vendorId, status: { not: 'deleted' } },
+      orderBy: [{ totalSold: 'desc' }, { createdAt: 'desc' }],
+      take: 5,
+      select: { id: true, name: true, slug: true, totalSold: true, price: true, stock: true, rating: true, totalReviews: true },
+    }),
+    prisma.product.groupBy({ by: ['status'], where: { vendorId }, _count: { _all: true } }),
+    prisma.vendor.findUnique({ where: { id: vendorId }, select: { rating: true, totalReviews: true } }),
+  ])
+
+  const status = Object.fromEntries(byStatus.map(g => [g.vendorStatus, g]))
+  const money = key => Number(status[key]?._sum.totalPrice || 0)
+  const openStatuses = ['pending', 'confirmed', 'processing', 'shipped']
+  const dayKey = d => d.toISOString().slice(0, 10)
+  const salesByDay = Array.from({ length: days }, (_, i) => {
+    const d = new Date(since)
+    d.setDate(since.getDate() + i)
+    return { day: dayKey(d), revenue: 0, items: 0 }
+  })
+  const index = Object.fromEntries(salesByDay.map((d, i) => [d.day, i]))
+  for (const item of recent) {
+    const i = index[dayKey(item.createdAt)]
+    if (i !== undefined) { salesByDay[i].revenue += Number(item.totalPrice); salesByDay[i].items += 1 }
+  }
+  for (const d of salesByDay) d.revenue = Math.round(d.revenue * 100) / 100
+
+  res.json({
+    data: {
+      totalOrders: orders.length,
+      openItems: openStatuses.reduce((n, k) => n + (status[k]?._count._all || 0), 0),
+      pendingItems: status.pending?._count._all || 0,
+      deliveredRevenue: money('delivered'),
+      openRevenue: openStatuses.reduce((n, k) => n + money(k), 0),
+      unitsSold: Number(status.delivered?._sum.quantity || 0),
+      activeProducts: productStatus.find(p => p.status === 'active')?._count._all || 0,
+      totalProducts: productStatus.filter(p => p.status !== 'deleted').reduce((n, p) => n + p._count._all, 0),
+      rating: vendor?.rating || 0,
+      totalReviews: vendor?.totalReviews || 0,
+      salesByDay,
+      topProducts,
+    },
+  })
+}))
+
+// ─── CONTACT FORM ───────────────────────────────────────────────────────────
+const contactLimiter = rateLimit({
+  skip: skipRateLimit,
+  windowMs: 10 * 60_000, limit: 5,
+  standardHeaders: 'draft-7', legacyHeaders: false,
+  message: { message: 'Too many messages. Please try again in a few minutes.' },
+})
+
+app.post('/api/contact', contactLimiter, wrap(async (req, res) => {
+  const input = parseBody(z.object({
+    name: z.string().trim().min(2).max(100),
+    email: z.string().trim().email().max(200),
+    subject: z.string().trim().max(150).optional().nullable(),
+    message: z.string().trim().min(10, 'Message is too short').max(5000),
+  }), req, res)
+  if (!input) return
+  const settings = await getSettings()
+  const to = settings.contactEmail || process.env.ADMIN_EMAIL
+  if (!to) return res.status(503).json({ message: 'The contact form is not available right now.' })
+  const sent = await sendContactMessage(to, { ...input, subject: input.subject || 'Message from the website' })
+  if (!sent) return res.status(502).json({ message: 'We could not send your message right now. Please try again later.' })
+  res.json({ message: 'Thanks! Your message was sent. We will reply by email.' })
+}))
 
 // ─── VENDOR: Profile Update ─────────────────────────────────────────────────
 const vendorProfileSchema = z.object({
