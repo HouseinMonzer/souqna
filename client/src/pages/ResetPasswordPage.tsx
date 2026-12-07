@@ -1,74 +1,63 @@
-import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import AuthCard from '../components/AuthCard'
-import { alertBox, authButton, authInput, authLabel } from '../lib/authStyles'
-import { accountService } from '../api/account'
+import { Button, FormField } from '../components/ui'
+import { AuthShell } from '../components/auth/AuthShell'
+import { PasswordInput, PasswordStrength } from '../components/auth/PasswordInput'
+import { apiFetch } from '../lib/api'
+import { usePageTitle } from '../hooks/usePageTitle'
 
-function ResetPasswordPage() {
-  const { t, i18n } = useTranslation()
-  const isRTL = i18n.language?.startsWith('ar')
-  const [params] = useSearchParams()
-  const token = params.get('token') || ''
+const TOKEN = /^[a-f0-9]{64}$/
+
+export default function ResetPasswordPage() {
+  const { t } = useTranslation()
+  usePageTitle(t('auth.resetTitle'))
+  const navigate = useNavigate()
+  const token = useSearchParams()[0].get('token') ?? ''
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState(false)
-  const [error, setError] = useState('')
+  const [errors, setErrors] = useState<{ password?: string; confirm?: string; form?: string }>({})
+  const [loading, setLoading] = useState(false)
 
-  useEffect(() => { document.title = `${t('password.resetTitle')} | SouQna` }, [t])
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (password.length < 8) { setError(t('password.tooShort')); return }
-    if (password !== confirm) { setError(t('password.mismatch')); return }
-    setBusy(true)
-    setError('')
-    try {
-      await accountService.resetPassword(token, password)
-      setDone(true)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.loadError'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const link = (to: string, label: string) => (
-    <p style={{ textAlign: 'center', fontSize: 14, margin: '20px 0 0' }}>
-      <Link to={to} style={{ color: '#5C8A2E', fontWeight: 700, textDecoration: 'none' }}>{label}</Link>
-    </p>
-  )
-
-  if (!token) {
+  if (!TOKEN.test(token)) {
     return (
-      <AuthCard dir={isRTL ? 'rtl' : 'ltr'} title={t('password.resetTitle')}>
-        <div role="alert" style={alertBox('error')}>{t('password.badLink')}</div>
-        {link('/forgot-password', t('password.requestNew'))}
-      </AuthCard>
+      <AuthShell title={t('auth.resetInvalidTitle')} subtitle={t('auth.resetInvalidText')}>
+        <Button asChild><Link to="/forgot-password">{t('auth.resetRequestNew')}</Link></Button>
+      </AuthShell>
     )
   }
 
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const next: typeof errors = {}
+    if (password.length < 8) next.password = t('auth.passwordShort')
+    if (confirm !== password) next.confirm = t('auth.passwordMismatch')
+    setErrors(next)
+    if (Object.keys(next).length) return
+    setLoading(true)
+    try {
+      await apiFetch('/api/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) })
+      navigate('/login?reset=1', { replace: true })
+    } catch (err) {
+      setErrors({ form: err instanceof Error ? err.message : t('common.loadError') })
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
-    <AuthCard dir={isRTL ? 'rtl' : 'ltr'} title={t('password.resetTitle')} subtitle={done ? undefined : t('password.resetSubtitle')}>
-      {done ? (
-        <>
-          <div role="status" style={alertBox('success')}>{t('password.changed')}</div>
-          <Link to="/login" style={{ ...authButton(false), display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}>{t('auth.loginButton')}</Link>
-        </>
-      ) : (
-        <form onSubmit={submit} noValidate>
-          {error && <div role="alert" style={alertBox('error')}>{error}</div>}
-          <label htmlFor="new-password" style={authLabel}>{t('password.new')}</label>
-          <input id="new-password" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} style={{ ...authInput, marginBottom: 14 }} />
-          <label htmlFor="confirm-password" style={authLabel}>{t('password.confirm')}</label>
-          <input id="confirm-password" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} style={{ ...authInput, marginBottom: 18 }} />
-          <button type="submit" disabled={busy} style={authButton(busy)}>{busy ? t('common.loading') : t('password.save')}</button>
-          {link('/forgot-password', t('password.requestNew'))}
-        </form>
-      )}
-    </AuthCard>
+    <AuthShell title={t('auth.resetTitle')} subtitle={t('auth.resetSubtitle')}>
+      <form onSubmit={submit} noValidate className="grid gap-4">
+        {errors.form && <p role="alert" className="rounded-md bg-danger-soft px-4 py-3 text-sm font-medium text-danger">{errors.form}</p>}
+        <FormField label={t('auth.newPassword')} error={errors.password} hint={t('auth.passwordHint')}>
+          <PasswordInput autoComplete="new-password" autoFocus value={password} onChange={e => setPassword(e.target.value)} />
+        </FormField>
+        <PasswordStrength password={password} />
+        <FormField label={t('auth.confirmPassword')} error={errors.confirm}>
+          <PasswordInput autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} />
+        </FormField>
+        <Button type="submit" size="lg" loading={loading}>{t('auth.resetButton')}</Button>
+      </form>
+    </AuthShell>
   )
 }
-
-export default ResetPasswordPage

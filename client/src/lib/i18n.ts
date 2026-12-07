@@ -3,6 +3,8 @@ import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import en from '../locales/en.json'
 import ar from '../locales/ar.json'
+import { useAuthStore } from '../store/authStore'
+import { apiFetch } from './api'
 
 export const SUPPORTED_LANGUAGES = ['en', 'ar'] as const
 export type Lang = (typeof SUPPORTED_LANGUAGES)[number]
@@ -41,7 +43,14 @@ i18n.on('languageChanged', applyDirection)
 export function toggleLanguage(): Lang {
   const next: Lang = i18n.language?.startsWith('ar') ? 'en' : 'ar'
   i18n.changeLanguage(next)
+  saveLanguage(next)
   return next
+}
+
+// Signed-in users get their emails in the language they switch to.
+function saveLanguage(language: Lang) {
+  if (!useAuthStore.getState().user) return
+  apiFetch('/api/me/language', { method: 'PUT', body: JSON.stringify({ language }) }).catch(() => {})
 }
 
 export default i18n

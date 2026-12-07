@@ -1,10 +1,11 @@
+/// <reference types="vitest/config" />
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-// Builds robots.txt and the link-preview tags. robots.txt keeps private pages out of search results and points crawlers at the
-// sitemap the API builds from live data (cross-host sitemaps are allowed when listed here).
-const PRIVATE_PATHS = ['/admin', '/dashboard', '/checkout', '/orders', '/account', '/cart', '/subscribe', '/reset-password', '/verify-email', '/auth/']
+// robots.txt keeps private pages out of search results and points crawlers at the sitemap the API
+// builds from live data. Link previews need absolute URLs, so og:image/og:url use VITE_SITE_URL.
+const PRIVATE_PATHS = ['/admin', '/dashboard', '/checkout', '/account', '/cart', '/subscribe', '/forgot-password', '/reset-password', '/verify-email', '/verify-pending', '/auth/']
 
 function seoFiles(): Plugin {
   let apiUrl = ''
@@ -15,7 +16,6 @@ function seoFiles(): Plugin {
       apiUrl = String(config.env.VITE_API_URL || '').replace(/\/+$/, '')
       siteUrl = String(config.env.VITE_SITE_URL || '').replace(/\/+$/, '')
     },
-    // Link previews need absolute URLs; VITE_SITE_URL is the public site address (e.g. on Vercel)
     transformIndexHtml() {
       const image = `${siteUrl}/og-image.png`
       return [
@@ -57,6 +57,11 @@ export default defineConfig({
     },
     chunkSizeWarningLimit: 600,
   },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+    css: false,
+  },
   server: {
     // Lets the client call /api/* on its own origin in dev (VITE_API_URL can stay empty)
     proxy: {
@@ -67,7 +72,7 @@ export default defineConfig({
         './src/main.tsx',
         './src/App.tsx',
         './src/pages/HomePage.tsx',
-        './src/components/Navbar.tsx',
+        './src/components/layout/Navbar.tsx',
       ],
     },
   },

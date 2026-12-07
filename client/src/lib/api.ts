@@ -1,25 +1,24 @@
-import i18n from './i18n'
-
 const API_BASE = import.meta.env.VITE_API_URL || ''
 
-// Error thrown for non-2xx responses; keeps the status and the JSON body for callers that need more than the message
+/** An HTTP error from the API, keeping the status and parsed body for callers that need them. */
 export class ApiError extends Error {
   status: number
-  data: Record<string, unknown> | null
+  body: Record<string, unknown> | null
 
-  constructor(message: string, status: number, data: Record<string, unknown> | null) {
+  constructor(message: string, status: number, body: Record<string, unknown> | null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
-    this.data = data
+    this.body = body
   }
 }
 
 export async function apiFetch<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
   if (!headers.has('Content-Type') && options.body) headers.set('Content-Type', 'application/json')
-  // Lets the server write emails in the language this person uses the site in
-  if (i18n.language) headers.set('X-Lang', i18n.language.slice(0, 2))
+  // Lets the API write emails to this person in the language they use the site in.
+  const lang = typeof document !== 'undefined' ? document.documentElement.lang : ''
+  if (lang && !headers.has('X-Lang')) headers.set('X-Lang', lang.slice(0, 2))
 
   let response: Response
   try {
@@ -28,8 +27,9 @@ export async function apiFetch<T = unknown>(path: string, options: RequestInit =
       ...options,
       headers,
     })
-  } catch {
-    throw new Error('Network error. Please check your connection and try again.')
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new Error('Network error. Please check your connection and try again.', { cause: error })
   }
 
   const body = await response.json().catch(() => null)

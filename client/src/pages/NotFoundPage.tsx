@@ -1,32 +1,29 @@
-import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { Compass } from 'lucide-react'
+import { Button } from '../components/ui'
+import { Container } from '../components/layout/Container'
+import { SearchBox } from '../components/layout/SearchBox'
+import { usePageTitle } from '../hooks/usePageTitle'
 
-function NotFoundPage() {
-  const { t, i18n } = useTranslation()
-  const isRTL = i18n.language?.startsWith('ar')
-
-  useEffect(() => {
-    document.title = `${t('notFound.title')} | SouQna`
-  }, [t])
-
+export default function NotFoundPage() {
+  const { t } = useTranslation()
+  usePageTitle(t('notFound.title'))
   return (
-    <div dir={isRTL ? 'rtl' : 'ltr'} style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '48px 24px' }}>
-      <div style={{ textAlign: 'center', maxWidth: '440px' }}>
-        <p style={{ fontFamily: 'Georgia, serif', fontSize: '72px', fontWeight: 700, color: '#5C8A2E', margin: 0, lineHeight: 1 }}>404</p>
-        <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '26px', color: '#1A2E0E', margin: '16px 0 8px' }}>{t('notFound.title')}</h1>
-        <p style={{ color: '#7a8a6e', fontSize: '15px', marginBottom: '24px' }}>{t('notFound.message')}</p>
-        <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
-          <Link to="/" style={{ backgroundColor: '#2D4A1E', color: '#fff', padding: '11px 22px', borderRadius: '8px', textDecoration: 'none', fontWeight: 600, fontSize: '14px' }}>
-            {t('nav.home')}
-          </Link>
-          <Link to="/shop" style={{ border: '1.5px solid #e0dbd0', color: '#1A2E0E', padding: '11px 22px', borderRadius: '8px', textDecoration: 'none', fontWeight: 600, fontSize: '14px', backgroundColor: '#fff' }}>
-            {t('nav.shop')}
-          </Link>
+    <Container className="grid min-h-[60vh] place-items-center py-16">
+      <div className="grid max-w-lg justify-items-center gap-5 text-center">
+        <span className="flex size-16 items-center justify-center rounded-full bg-accent-soft text-accent-soft-fg">
+          <Compass aria-hidden className="size-8" />
+        </span>
+        <p className="text-sm font-semibold text-accent">{t('notFound.code')}</p>
+        <h1 className="text-4xl font-semibold">{t('notFound.title')}</h1>
+        <p className="text-fg-muted">{t('notFound.message')}</p>
+        <SearchBox className="w-full" />
+        <div className="flex flex-wrap justify-center gap-3">
+          <Button asChild><Link to="/">{t('notFound.home')}</Link></Button>
+          <Button asChild variant="outline"><Link to="/shop">{t('notFound.shop')}</Link></Button>
         </div>
       </div>
-    </div>
+    </Container>
   )
 }
-
-export default NotFoundPage

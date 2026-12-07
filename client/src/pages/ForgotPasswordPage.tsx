@@ -1,52 +1,58 @@
-import { useEffect, useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import AuthCard from '../components/AuthCard'
-import { alertBox, authButton, authInput, authLabel } from '../lib/authStyles'
-import { accountService } from '../api/account'
+import { MailCheck } from 'lucide-react'
+import { Button, FormField, Input } from '../components/ui'
+import { AuthShell } from '../components/auth/AuthShell'
+import { apiFetch } from '../lib/api'
+import { usePageTitle } from '../hooks/usePageTitle'
 
-function ForgotPasswordPage() {
-  const { t, i18n } = useTranslation()
-  const isRTL = i18n.language?.startsWith('ar')
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export default function ForgotPasswordPage() {
+  const { t } = useTranslation()
+  usePageTitle(t('auth.forgotTitle'))
   const [email, setEmail] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
+  const [sent, setSent] = useState(false)
+  const [loading, setLoading] = useState(false)
 
-  useEffect(() => { document.title = `${t('password.forgotTitle')} | SouQna` }, [t])
-
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError(t('password.invalidEmail')); return }
-    setBusy(true)
+    if (!EMAIL.test(email.trim())) return setError(t('auth.emailInvalid'))
     setError('')
+    setLoading(true)
     try {
-      await accountService.forgotPassword(email.trim())
+      await apiFetch('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email: email.trim() }) })
       setSent(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : t('common.loadError'))
     } finally {
-      setBusy(false)
+      setLoading(false)
     }
   }
 
+  if (sent) {
+    return (
+      <AuthShell title={t('auth.forgotSentTitle')}>
+        <div className="grid gap-5">
+          <span className="flex size-14 items-center justify-center rounded-full bg-primary-soft text-primary-soft-fg"><MailCheck aria-hidden className="size-7" /></span>
+          <p className="text-fg-muted">{t('auth.forgotSentText', { email: email.trim() })}</p>
+          <Button asChild variant="outline"><Link to="/login">{t('auth.backToLogin')}</Link></Button>
+        </div>
+      </AuthShell>
+    )
+  }
+
   return (
-    <AuthCard dir={isRTL ? 'rtl' : 'ltr'} title={t('password.forgotTitle')} subtitle={sent ? undefined : t('password.forgotSubtitle')}>
-      {sent ? (
-        <div role="status" style={alertBox('success')}>{t('password.sent', { email: email.trim() })}</div>
-      ) : (
-        <form onSubmit={submit} noValidate>
-          {error && <div role="alert" style={alertBox('error')}>{error}</div>}
-          <label htmlFor="email" style={authLabel}>{t('auth.email')}</label>
-          <input id="email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} style={{ ...authInput, marginBottom: 18 }} />
-          <button type="submit" disabled={busy} style={authButton(busy)}>{busy ? t('common.loading') : t('password.sendLink')}</button>
-        </form>
-      )}
-      <p style={{ textAlign: 'center', fontSize: 14, margin: '20px 0 0' }}>
-        <Link to="/login" style={{ color: '#5C8A2E', fontWeight: 700, textDecoration: 'none' }}>{t('password.backToLogin')}</Link>
-      </p>
-    </AuthCard>
+    <AuthShell title={t('auth.forgotTitle')} subtitle={t('auth.forgotSubtitle')}>
+      <form onSubmit={submit} noValidate className="grid gap-4">
+        <FormField label={t('auth.email')} error={error}>
+          <Input type="email" autoComplete="email" dir="ltr" autoFocus value={email} onChange={e => setEmail(e.target.value)} />
+        </FormField>
+        <Button type="submit" size="lg" loading={loading}>{t('auth.forgotButton')}</Button>
+      </form>
+      <Link to="/login" className="text-center text-sm font-medium text-primary hover:underline">{t('auth.backToLogin')}</Link>
+    </AuthShell>
   )
 }
-
-export default ForgotPasswordPage

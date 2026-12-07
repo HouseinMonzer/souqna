@@ -1,216 +1,236 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { apiFetch } from '../lib/api'
-import { productService } from '../api/products'
-import type { Product } from '../types/database.types'
-import { categoryLabel, type CategoryWithCount } from '../lib/categories'
-import { ProductCardSkeleton } from '../components/ui'
-import ProductCardView from '../components/ProductCard'
+import { SlidersHorizontal, X } from 'lucide-react'
+import {
+  Badge, Breadcrumbs, Button, Checkbox, EmptyState, Input, RadioGroup, RadioItem, Rating, Select, Sheet, SheetContent,
+} from '../components/ui'
+import { Container } from '../components/layout/Container'
+import { ProductGrid } from '../components/commerce/ProductCard'
+import { ErrorState } from '../components/commerce/ErrorState'
+import { catalog, type ProductQuery, type ProductSort } from '../api/catalog'
+import { useAsync } from '../hooks/useAsync'
+import { useCategoryName } from '../lib/categories'
+import { usePageTitle } from '../hooks/usePageTitle'
+import type { Category, Product } from '../types/database.types'
 
 const PAGE_SIZE = 24
-
-const fieldStyle: React.CSSProperties = {
-  padding: '10px 14px', borderRadius: '8px', border: '1.5px solid #e0dbd0',
-  backgroundColor: '#fff', fontSize: '14px', color: '#1A2E0E', outline: 'none', boxSizing: 'border-box',
+const SORTS: ProductSort[] = ['newest', 'popular', 'price-asc', 'price-desc', 'rating']
+const SORT_LABELS: Record<ProductSort, string> = {
+  newest: 'shop.sortNewest', popular: 'shop.sortPopular', 'price-asc': 'shop.sortPriceAsc', 'price-desc': 'shop.sortPriceDesc', rating: 'shop.sortRating',
 }
 
-function ShopPage() {
-  const { t, i18n } = useTranslation()
-  const isRTL = i18n.language?.startsWith('ar')
-  const [params, setParams] = useSearchParams()
+type Filters = Required<Pick<ProductQuery, 'sort'>> & Omit<ProductQuery, 'page' | 'limit' | 'sort'>
 
-  // The URL is the source of truth for filters, so links like /shop?category=food work.
-  const search = params.get('search') || ''
-  const category = params.get('category') || ''
-  const sort = params.get('sort') || 'default'
-  const minPrice = params.get('minPrice') || ''
-  const maxPrice = params.get('maxPrice') || ''
-  const page = Math.max(Number(params.get('page')) || 1, 1)
+function readFilters(params: URLSearchParams): Filters {
+  const number = (key: string) => {
+    const value = params.get(key)
+    return value === null || value === '' || Number.isNaN(Number(value)) ? undefined : Number(value)
+  }
+  const sort = params.get('sort') as ProductSort | null
+  return {
+    search: params.get('search') || undefined,
+    category: params.get('category') || undefined,
+    minPrice: number('minPrice'),
+    maxPrice: number('maxPrice'),
+    minRating: number('minRating'),
+    inStock: params.get('inStock') === 'true',
+    sort: sort && SORTS.includes(sort) ? sort : 'newest',
+  }
+}
 
-  const [searchInput, setSearchInput] = useState(search)
-  const [products, setProducts] = useState<Product[]>([])
-  const [total, setTotal] = useState(0)
-  const [categories, setCategories] = useState<CategoryWithCount[]>([])
-  const [loading, setLoading] = useState(true)
-  const [failed, setFailed] = useState(false)
+function FilterPanel({ filters, categories, onChange }: {
+  filters: Filters
+  categories: Category[]
+  onChange: (patch: Partial<Filters>) => void
+}) {
+  const { t } = useTranslation()
+  const categoryLabel = useCategoryName()
+  const [min, setMin] = useState(filters.minPrice?.toString() ?? '')
+  const [max, setMax] = useState(filters.maxPrice?.toString() ?? '')
+  useEffect(() => { setMin(filters.minPrice?.toString() ?? ''); setMax(filters.maxPrice?.toString() ?? '') }, [filters.minPrice, filters.maxPrice])
 
-  const updateParams = (changes: Record<string, string | null>, resetPage = true) => {
-    const next = new URLSearchParams(params)
-    Object.entries(changes).forEach(([key, value]) => {
-      if (value) next.set(key, value)
-      else next.delete(key)
-    })
-    if (resetPage) next.delete('page')
-    setParams(next, { replace: true })
+  const applyPrice = (event?: FormEvent) => {
+    event?.preventDefault()
+    onChange({ minPrice: min ? Number(min) : undefined, maxPrice: max ? Number(max) : undefined })
   }
 
-  useEffect(() => {
-    document.title = `${t('shop.title')} | SouQna`
-  }, [t])
-
-  // Keep the box in sync when the URL changes (e.g. navbar search)
-  useEffect(() => {
-    setSearchInput(search)
-  }, [search])
-
-  // Debounce typing into the search box
-  useEffect(() => {
-    if (searchInput === search) return
-    const id = setTimeout(() => updateParams({ search: searchInput.trim() || null }), 350)
-    return () => clearTimeout(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchInput])
-
-  useEffect(() => {
-    apiFetch<{ data: CategoryWithCount[] }>('/api/categories')
-      .then(({ data }) => setCategories(data || []))
-      .catch(() => setCategories([]))
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    setFailed(false)
-    productService.getAll(page, PAGE_SIZE, { category, search, sort, minPrice, maxPrice })
-      .then(res => {
-        if (cancelled) return
-        setProducts(res.data || [])
-        setTotal(res.total || 0)
-      })
-      .catch(() => { if (!cancelled) setFailed(true) })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
-  }, [page, category, search, sort, minPrice, maxPrice])
-
-  const totalPages = Math.max(Math.ceil(total / PAGE_SIZE), 1)
-  const activeCategory = categories.find(c => c.id === category || c.slug === category)
-  // Hide categories with nothing to buy, but keep the selected one so its chip stays visible
-  const visibleCategories = categories.filter(c => (c.product_count ?? 1) > 0 || c === activeCategory)
-  const hasFilters = Boolean(search || category || minPrice || maxPrice || sort !== 'default')
-
-  const goToPage = (p: number) => {
-    updateParams({ page: p > 1 ? String(p) : null }, false)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  const chip = (active: boolean): React.CSSProperties => ({
-    padding: '8px 18px', borderRadius: '20px', fontSize: '14px', fontWeight: '500', cursor: 'pointer',
-    border: active ? '1.5px solid #2D4A1E' : '1.5px solid #e0dbd0',
-    backgroundColor: active ? '#2D4A1E' : '#fff',
-    color: active ? '#F7F2E8' : '#1A2E0E',
-  })
-
+  const heading = 'text-sm font-semibold text-fg'
   return (
-    <div style={{ backgroundColor: '#F7F2E8', minHeight: '100vh' }} dir={isRTL ? 'rtl' : 'ltr'}>
-      <div style={{ backgroundColor: '#2D4A1E', padding: '36px 24px' }}>
-        <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-          <h1 style={{ color: '#F7F2E8', fontFamily: 'Georgia, serif', fontSize: '32px', fontWeight: '700', marginBottom: '6px' }}>
-            {activeCategory ? categoryLabel(t, activeCategory) : t('shop.title')}
-          </h1>
-          <p style={{ color: 'rgba(247,242,232,0.65)', fontSize: '15px' }}>
-            {loading ? t('common.loading') : t('shop.showing', { count: total })}
-          </p>
-        </div>
-      </div>
+    <div className="grid gap-7">
+      <fieldset className="grid gap-3">
+        <legend className={heading}>{t('shop.category')}</legend>
+        <RadioGroup value={filters.category ?? 'all'} onValueChange={value => onChange({ category: value === 'all' ? undefined : value })} className="gap-2.5 pt-3">
+          <RadioItem value="all" label={t('shop.allCategories')} />
+          {categories
+            .filter(category => category.product_count !== 0 || category.id === filters.category)
+            .map(category => <RadioItem key={category.id} value={category.id} label={categoryLabel(category)} />)}
+        </RadioGroup>
+      </fieldset>
 
-      <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '32px 24px' }}>
-        {/* Search, price and sort */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
-          <div style={{ position: 'relative', flex: 1, minWidth: '220px' }}>
-            <span style={{ position: 'absolute', insetInlineStart: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '14px', color: '#7a8a6e' }}>🔍</span>
-            <input
-              type="search"
-              aria-label={t('common.search')}
-              placeholder={t('nav.searchPlaceholder')}
-              value={searchInput}
-              onChange={e => setSearchInput(e.target.value)}
-              style={{ ...fieldStyle, width: '100%', paddingInlineStart: '36px' }}
+      <form className="grid gap-3" onSubmit={applyPrice}>
+        <span className={heading}>{t('shop.price')}</span>
+        <div className="grid grid-cols-2 gap-2">
+          <Input type="number" inputMode="decimal" min={0} aria-label={t('shop.min')} placeholder={t('shop.min')} value={min} onChange={e => setMin(e.target.value)} onBlur={() => applyPrice()} startIcon={<span className="text-sm">$</span>} />
+          <Input type="number" inputMode="decimal" min={0} aria-label={t('shop.max')} placeholder={t('shop.max')} value={max} onChange={e => setMax(e.target.value)} onBlur={() => applyPrice()} startIcon={<span className="text-sm">$</span>} />
+        </div>
+        <button type="submit" className="sr-only">{t('common.apply')}</button>
+      </form>
+
+      <fieldset className="grid gap-3">
+        <legend className={heading}>{t('shop.rating')}</legend>
+        <RadioGroup value={String(filters.minRating ?? 0)} onValueChange={value => onChange({ minRating: Number(value) || undefined })} className="gap-2.5 pt-3">
+          {[4, 3, 0].map(value => (
+            <RadioItem
+              key={value}
+              value={String(value)}
+              label={value ? <span className="inline-flex items-center gap-2"><Rating value={value} size={14} />{t('shop.ratingAtLeast', { value })}</span> : t('shop.anyRating')}
             />
-          </div>
-          <input
-            type="number" min={0} inputMode="decimal"
-            aria-label={t('shop.minPrice')} placeholder={t('shop.minPrice')}
-            value={minPrice}
-            onChange={e => updateParams({ minPrice: e.target.value || null })}
-            style={{ ...fieldStyle, width: '110px' }}
-          />
-          <input
-            type="number" min={0} inputMode="decimal"
-            aria-label={t('shop.maxPrice')} placeholder={t('shop.maxPrice')}
-            value={maxPrice}
-            onChange={e => updateParams({ maxPrice: e.target.value || null })}
-            style={{ ...fieldStyle, width: '110px' }}
-          />
-          <select
-            aria-label={t('shop.sortBy')}
-            value={sort}
-            onChange={e => updateParams({ sort: e.target.value === 'default' ? null : e.target.value })}
-            style={{ ...fieldStyle, cursor: 'pointer' }}
-          >
-            <option value="default">{t('shop.sortNewest')}</option>
-            <option value="price-asc">{t('shop.sortPriceAsc')}</option>
-            <option value="price-desc">{t('shop.sortPriceDesc')}</option>
-            <option value="rating">{t('shop.sortPopular')}</option>
-          </select>
-        </div>
+          ))}
+        </RadioGroup>
+      </fieldset>
 
-        {/* Categories */}
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '28px', flexWrap: 'wrap' }}>
-          <button onClick={() => updateParams({ category: null })} style={chip(!category)}>
-            {t('shop.allCategories')}
-          </button>
-          {visibleCategories.map(cat => {
-            const active = cat.id === category || cat.slug === category
-            return (
-              <button key={cat.id} onClick={() => updateParams({ category: active ? null : cat.slug })} style={chip(active)}>
-                {categoryLabel(t, cat)}
-              </button>
-            )
-          })}
-        </div>
-
-        {loading ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '20px' }}>
-            {Array.from({ length: 8 }).map((_, i) => <ProductCardSkeleton key={i} />)}
-          </div>
-        ) : failed || products.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '80px 0', color: '#7a8a6e' }}>
-            <div style={{ fontSize: '48px', marginBottom: '16px' }}>{failed ? '⚠️' : '🔍'}</div>
-            <p style={{ fontSize: '18px', fontWeight: '600', color: '#1A2E0E', marginBottom: '8px' }}>
-              {failed ? t('common.loadError') : t('products.noProducts')}
-            </p>
-            {hasFilters && !failed && (
-              <button
-                onClick={() => { setSearchInput(''); setParams(new URLSearchParams(), { replace: true }) }}
-                style={{ marginTop: '16px', padding: '10px 24px', backgroundColor: '#2D4A1E', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: '600', cursor: 'pointer' }}
-              >
-                {t('products.clearFilters')}
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '20px' }}>
-              {products.map(product => <ProductCardView key={product.id} product={product} />)}
-            </div>
-
-            {totalPages > 1 && (
-              <nav aria-label={t('shop.pagination')} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', marginTop: '36px' }}>
-                <button disabled={page <= 1} onClick={() => goToPage(page - 1)} style={{ ...chip(false), opacity: page <= 1 ? 0.4 : 1, cursor: page <= 1 ? 'default' : 'pointer' }}>
-                  {isRTL ? '→' : '←'} {t('common.previous')}
-                </button>
-                <span style={{ fontSize: '14px', color: '#4a5a3e' }}>{t('shop.pageOf', { page, total: totalPages })}</span>
-                <button disabled={page >= totalPages} onClick={() => goToPage(page + 1)} style={{ ...chip(false), opacity: page >= totalPages ? 0.4 : 1, cursor: page >= totalPages ? 'default' : 'pointer' }}>
-                  {t('common.next')} {isRTL ? '←' : '→'}
-                </button>
-              </nav>
-            )}
-          </>
-        )}
-      </div>
+      <fieldset className="grid gap-3">
+        <legend className={heading}>{t('shop.availability')}</legend>
+        <Checkbox className="mt-0" label={t('shop.inStockOnly')} checked={!!filters.inStock} onCheckedChange={checked => onChange({ inStock: checked === true })} />
+      </fieldset>
     </div>
   )
 }
 
-export default ShopPage
+export default function ShopPage() {
+  const { t } = useTranslation()
+  const [params, setParams] = useSearchParams()
+  const filters = useMemo(() => readFilters(params), [params])
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [page, setPage] = useState(1)
+  const [items, setItems] = useState<Product[]>([])
+
+  usePageTitle(filters.search ? t('shop.searchTitle', { query: filters.search }) : t('shop.title'))
+
+  const categories = useAsync(signal => catalog.categories(signal), [])
+  const categoryLabel = useCategoryName()
+  const filterKey = params.toString()
+  const result = useAsync(signal => catalog.products({ ...filters, page, limit: PAGE_SIZE }, signal), [filterKey, page])
+
+  // A filter change starts again from page 1; later pages append.
+  useEffect(() => { setPage(1); setItems([]) }, [filterKey])
+  useEffect(() => {
+    if (!result.data) return
+    setItems(previous => (result.data!.page === 1 ? result.data!.data : [...previous, ...result.data!.data]))
+  }, [result.data])
+
+  const update = (patch: Partial<Filters>) => {
+    const next = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined || value === false || value === '' || (key === 'sort' && value === 'newest')) next.delete(key)
+      else next.set(key, String(value))
+    }
+    setParams(next, { replace: true })
+  }
+
+  const activeCategory = categories.data?.find(c => c.id === filters.category)
+  const categoryName = activeCategory ? categoryLabel(activeCategory) : undefined
+  const chips = [
+    filters.search && { key: 'search', label: `“${filters.search}”` },
+    categoryName && { key: 'category', label: categoryName },
+    (filters.minPrice !== undefined || filters.maxPrice !== undefined) && {
+      key: 'price',
+      label: filters.minPrice !== undefined && filters.maxPrice !== undefined
+        ? t('shop.priceRange', { min: filters.minPrice, max: filters.maxPrice })
+        : filters.minPrice !== undefined ? t('shop.priceFrom', { min: filters.minPrice }) : t('shop.priceTo', { max: filters.maxPrice }),
+    },
+    filters.minRating && { key: 'minRating', label: t('shop.ratingAtLeast', { value: filters.minRating }) },
+    filters.inStock && { key: 'inStock', label: t('shop.inStockOnly') },
+  ].filter(Boolean) as { key: string; label: string }[]
+
+  const removeChip = (key: string) => update(key === 'price' ? { minPrice: undefined, maxPrice: undefined } : { [key]: undefined })
+  const clearAll = () => setParams(filters.sort !== 'newest' ? { sort: filters.sort } : {}, { replace: true })
+  const total = result.data?.total ?? 0
+  const initialLoading = result.loading && page === 1
+  const panel = <FilterPanel filters={filters} categories={categories.data ?? []} onChange={update} />
+
+  return (
+    <Container className="grid gap-6 py-6 sm:py-8">
+      <div className="grid gap-3">
+        <Breadcrumbs items={[{ label: t('product.home'), to: '/' }, { label: t('shop.title'), to: filters.search || categoryName ? '/shop' : undefined }, ...(categoryName ? [{ label: categoryName }] : [])]} />
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="grid gap-1">
+            <h1 className="text-3xl font-semibold">{filters.search ? t('shop.searchTitle', { query: filters.search }) : categoryName ?? t('shop.title')}</h1>
+            <p className="text-sm text-fg-muted" aria-live="polite">{initialLoading ? t('common.loading') : t('common.results', { count: total })}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" className="lg:hidden" startIcon={<SlidersHorizontal />} onClick={() => setFiltersOpen(true)}>
+              {t('shop.filters')}
+              {chips.length > 0 && <Badge tone="brand" appearance="solid" size="sm">{chips.length}</Badge>}
+            </Button>
+            <label className="sr-only" htmlFor="shop-sort">{t('shop.sort')}</label>
+            <Select id="shop-sort" value={filters.sort} onChange={e => update({ sort: e.target.value as ProductSort })} className="h-9 w-auto min-w-44 text-sm">
+              {SORTS.map(sort => <option key={sort} value={sort}>{t(SORT_LABELS[sort])}</option>)}
+            </Select>
+          </div>
+        </div>
+        {chips.length > 0 && (
+          <ul className="flex flex-wrap items-center gap-2">
+            {chips.map(chip => (
+              <li key={chip.key}>
+                <button
+                  type="button"
+                  onClick={() => removeChip(chip.key)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface py-1 ps-3 pe-2 text-sm hover:border-border-strong"
+                  aria-label={`${chip.label} — ${t('common.clear')}`}
+                >
+                  {chip.label}
+                  <X aria-hidden className="size-3.5 text-fg-subtle" />
+                </button>
+              </li>
+            ))}
+            <li><Button variant="link" size="sm" onClick={clearAll}>{t('shop.clearAll')}</Button></li>
+          </ul>
+        )}
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-[15rem_1fr]">
+        <aside className="hidden lg:block" aria-label={t('shop.filters')}>
+          <div className="sticky top-24">{panel}</div>
+        </aside>
+
+        <div className="grid min-w-0 content-start gap-6">
+          {result.error && !items.length ? (
+            <ErrorState onRetry={result.reload} />
+          ) : !initialLoading && !items.length ? (
+            <EmptyState
+              icon={<SlidersHorizontal />}
+              title={t('shop.empty')}
+              message={t('shop.emptyText')}
+              action={chips.length ? clearAll : undefined}
+              actionLabel={chips.length ? t('shop.clearAll') : undefined}
+            />
+          ) : (
+            <ProductGrid products={items} loading={initialLoading} skeletons={12} />
+          )}
+          {items.length > 0 && items.length < total && (
+            <Button variant="outline" className="justify-self-center" loading={result.loading} onClick={() => setPage(p => p + 1)}>
+              {t('common.seeMore')}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
+        <SheetContent
+          side="start"
+          title={t('shop.filters')}
+          footer={
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={clearAll}>{t('shop.clearAll')}</Button>
+              <Button className="flex-1" onClick={() => setFiltersOpen(false)}>{t('shop.showResults')}</Button>
+            </div>
+          }
+        >
+          <div className="py-2">{panel}</div>
+        </SheetContent>
+      </Sheet>
+    </Container>
+  )
+}

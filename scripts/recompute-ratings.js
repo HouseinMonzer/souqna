@@ -11,14 +11,23 @@ const apply = process.argv.includes('--apply')
 const round = n => Math.round((n || 0) * 10) / 10
 
 async function main() {
-  const [byProduct, byVendor, products, vendors] = await Promise.all([
-    prisma.review.groupBy({ by: ['productId'], _avg: { rating: true }, _count: { _all: true } }),
-    prisma.review.groupBy({ by: ['vendorId'], _avg: { rating: true }, _count: { _all: true } }),
-    prisma.product.findMany({ select: { id: true, name: true, rating: true, totalReviews: true } }),
+  const [byProduct, products, vendors] = await Promise.all([
+    prisma.review.groupBy({ by: ['productId'], _avg: { rating: true }, _sum: { rating: true }, _count: { _all: true } }),
+    prisma.product.findMany({ select: { id: true, vendorId: true, name: true, rating: true, totalReviews: true } }),
     prisma.vendor.findMany({ select: { id: true, storeName: true, rating: true, totalReviews: true, vendorSummary: { select: { rating: true, reviews: true } } } }),
   ])
   const productStats = new Map(byProduct.map(r => [r.productId, { rating: round(r._avg.rating), count: r._count._all }]))
-  const vendorStats = new Map(byVendor.map(r => [r.vendorId, { rating: round(r._avg.rating), count: r._count._all }]))
+  // A store's rating is the average over every review of its products.
+  const vendorTotals = new Map()
+  const vendorOf = new Map(products.map(p => [p.id, p.vendorId]))
+  for (const r of byProduct) {
+    const vendorId = vendorOf.get(r.productId)
+    const t = vendorTotals.get(vendorId) || { sum: 0, count: 0 }
+    t.sum += r._sum.rating || 0
+    t.count += r._count._all
+    vendorTotals.set(vendorId, t)
+  }
+  const vendorStats = new Map([...vendorTotals].map(([id, t]) => [id, { rating: round(t.sum / t.count), count: t.count }]))
 
   let changes = 0
   for (const p of products) {

@@ -1,10 +1,13 @@
-import type { TFunction } from 'i18next'
+import { useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { Category } from '../types/database.types'
 
-// Categories live in the database with English names; known slugs get a translation
-// under categoryNames.<slug>, anything new falls back to the stored name.
-export function categoryLabel(t: TFunction, category: Pick<Category, 'slug' | 'name'>) {
-  return t(`categoryNames.${category.slug}`, { defaultValue: category.name })
+/** Translated category name: categoryNames.<slug> when the locale has it, else the name stored in the database. */
+export function useCategoryName() {
+  const { t } = useTranslation()
+  return useCallback(
+    (category: Pick<Category, 'name'> & { slug?: string | null }) =>
+      category.slug ? t(`categoryNames.${category.slug}`, { defaultValue: category.name }) : category.name,
+    [t],
+  )
 }
-
-export type CategoryWithCount = Category & { product_count?: number }
