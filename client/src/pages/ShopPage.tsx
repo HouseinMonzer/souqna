@@ -10,6 +10,7 @@ import { ProductGrid } from '../components/commerce/ProductCard'
 import { ErrorState } from '../components/commerce/ErrorState'
 import { catalog, type ProductQuery, type ProductSort } from '../api/catalog'
 import { useAsync } from '../hooks/useAsync'
+import { useCategoryName } from '../lib/categories'
 import { usePageTitle } from '../hooks/usePageTitle'
 import type { Category, Product } from '../types/database.types'
 
@@ -44,6 +45,7 @@ function FilterPanel({ filters, categories, onChange }: {
   onChange: (patch: Partial<Filters>) => void
 }) {
   const { t } = useTranslation()
+  const categoryLabel = useCategoryName()
   const [min, setMin] = useState(filters.minPrice?.toString() ?? '')
   const [max, setMax] = useState(filters.maxPrice?.toString() ?? '')
   useEffect(() => { setMin(filters.minPrice?.toString() ?? ''); setMax(filters.maxPrice?.toString() ?? '') }, [filters.minPrice, filters.maxPrice])
@@ -60,7 +62,9 @@ function FilterPanel({ filters, categories, onChange }: {
         <legend className={heading}>{t('shop.category')}</legend>
         <RadioGroup value={filters.category ?? 'all'} onValueChange={value => onChange({ category: value === 'all' ? undefined : value })} className="gap-2.5 pt-3">
           <RadioItem value="all" label={t('shop.allCategories')} />
-          {categories.map(category => <RadioItem key={category.id} value={category.id} label={category.name} />)}
+          {categories
+            .filter(category => category.product_count !== 0 || category.id === filters.category)
+            .map(category => <RadioItem key={category.id} value={category.id} label={categoryLabel(category)} />)}
         </RadioGroup>
       </fieldset>
 
@@ -105,6 +109,7 @@ export default function ShopPage() {
   usePageTitle(filters.search ? t('shop.searchTitle', { query: filters.search }) : t('shop.title'))
 
   const categories = useAsync(signal => catalog.categories(signal), [])
+  const categoryLabel = useCategoryName()
   const filterKey = params.toString()
   const result = useAsync(signal => catalog.products({ ...filters, page, limit: PAGE_SIZE }, signal), [filterKey, page])
 
@@ -124,7 +129,8 @@ export default function ShopPage() {
     setParams(next, { replace: true })
   }
 
-  const categoryName = categories.data?.find(c => c.id === filters.category)?.name
+  const activeCategory = categories.data?.find(c => c.id === filters.category)
+  const categoryName = activeCategory ? categoryLabel(activeCategory) : undefined
   const chips = [
     filters.search && { key: 'search', label: `“${filters.search}”` },
     categoryName && { key: 'category', label: categoryName },

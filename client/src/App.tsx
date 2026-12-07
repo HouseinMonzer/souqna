@@ -7,6 +7,8 @@ import HomePage from './pages/HomePage'
 import RequireAuth from './components/RequireAuth'
 import { useAuthStore } from './store/authStore'
 import { useWishlistStore } from './store/wishlistStore'
+import { useSiteSettings } from './hooks/useSiteSettings'
+import { MaintenanceBanner, MaintenanceScreen } from './components/layout/Maintenance'
 
 // Lazy-load every non-home route. Each becomes its own JS chunk fetched on demand.
 const ShopPage = lazy(() => import('./pages/ShopPage'))
@@ -22,6 +24,8 @@ const SubscriptionPage = lazy(() => import('./pages/SubscriptionPage'))
 const CheckoutPage = lazy(() => import('./pages/CheckoutPage'))
 const VerifyPendingPage = lazy(() => import('./pages/VerifyPendingPage'))
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'))
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'))
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
 const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage'))
 const AboutPage = lazy(() => import('./pages/AboutPage'))
 const ContactPage = lazy(() => import('./pages/ContactPage'))
@@ -34,6 +38,7 @@ const OrderDetailPage = lazy(() => import('./pages/account/OrderDetailPage'))
 const WishlistPage = lazy(() => import('./pages/account/WishlistPage'))
 const AddressesPage = lazy(() => import('./pages/account/AddressesPage'))
 const NotificationsPage = lazy(() => import('./pages/account/NotificationsPage'))
+const ProfilePage = lazy(() => import('./pages/account/ProfilePage'))
 // Development-only component showcase; compiled out of production builds.
 const DesignSystemPage = import.meta.env.DEV ? lazy(() => import('./pages/DesignSystemPage')) : null
 
@@ -44,14 +49,19 @@ function ScrollToTop() {
 }
 
 function MainLayout() {
+  const maintenance = useSiteSettings()?.maintenanceMode
+  const isAdmin = useAuthStore(s => s.user?.profile?.role === 'admin')
   return (
     <div className="flex min-h-dvh flex-col">
+      {maintenance && isAdmin && <MaintenanceBanner />}
       <Navbar />
       {/* Bottom padding keeps content clear of the mobile tab bar. */}
       <main id="main" className="flex-1 pb-20 md:pb-0">
-        <Suspense fallback={<RouteSpinner />}>
-          <Outlet />
-        </Suspense>
+        {maintenance && !isAdmin ? <MaintenanceScreen /> : (
+          <Suspense fallback={<RouteSpinner />}>
+            <Outlet />
+          </Suspense>
+        )}
       </main>
       <Footer />
       <MobileTabBar />
@@ -97,6 +107,8 @@ function App() {
           <Route path="/register" element={<AuthLayout><RegisterPage /></AuthLayout>} />
           <Route path="/verify-pending" element={<AuthLayout><VerifyPendingPage /></AuthLayout>} />
           <Route path="/verify-email" element={<AuthLayout><VerifyEmailPage /></AuthLayout>} />
+          <Route path="/forgot-password" element={<AuthLayout><ForgotPasswordPage /></AuthLayout>} />
+          <Route path="/reset-password" element={<AuthLayout><ResetPasswordPage /></AuthLayout>} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           {DesignSystemPage && <Route path="/design" element={<DesignSystemPage />} />}
           <Route element={<MainLayout />}>
@@ -121,6 +133,7 @@ function App() {
               <Route path="wishlist" element={<WishlistPage />} />
               <Route path="addresses" element={<AddressesPage />} />
               <Route path="notifications" element={<NotificationsPage />} />
+              <Route path="profile" element={<ProfilePage />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Route>

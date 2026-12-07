@@ -3,6 +3,7 @@ const { createRouter } = require('../lib/router')
 const { z, id, slug, pageQuery, paginate, searchTerm } = require('../lib/validation')
 const { notFound } = require('../lib/errors')
 const { mapCategory, mapProduct, mapVendor } = require('../lib/mappers')
+const { cachePublic } = require('../lib/publicCache')
 
 const { router, get } = createRouter({ tag: 'Catalog' })
 
@@ -15,7 +16,10 @@ const publicProductWhere = {
 }
 
 const productInclude = { productImages: true, productVariants: true, vendor: true, category: true }
-const vendorInclude = { vendorSummary: true, user: { include: { profile: true } } }
+// Live count of a store's visible products; the productsCount column drifts.
+const publicProductCount = { select: { products: { where: { status: 'active', approvalStatus: 'approved' } } } }
+const vendorInclude = { vendorSummary: true, _count: publicProductCount, user: { include: { profile: true } } }
+const cached = { middleware: [cachePublic] }
 
 const SORTS = {
   newest: { createdAt: 'desc' },
@@ -35,9 +39,10 @@ const searchWhere = term => ({
   ],
 })
 
-get('/categories', { summary: 'Active categories' }, async (_req, res) => {
+get('/categories', { summary: 'Active categories with their visible product counts', ...cached }, async (_req, res) => {
   const categories = await prisma.category.findMany({
     where: { isActive: true },
+    include: { _count: { select: { products: { where: publicProductWhere } } } },
     orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
   })
   res.json({ data: categories.map(mapCategory) })
@@ -45,6 +50,7 @@ get('/categories', { summary: 'Active categories' }, async (_req, res) => {
 
 get('/vendors', {
   summary: 'Active vendors (paginated)',
+  ...cached,
   query: z.object({ ...pageQuery, search: searchTerm }),
 }, async (req, res) => {
   const { take, skip, page, limit } = paginate(req.query, 50)
@@ -59,7 +65,7 @@ get('/vendors', {
   res.json({ data: vendors.map(mapVendor), total, page, limit })
 })
 
-get('/vendors/slug/:slug', { summary: 'Vendor storefront by slug', params: z.object({ slug }) }, async (req, res) => {
+get('/vendors/slug/:slug', { summary: 'Vendor storefront by slug', ...cached, params: z.object({ slug }) }, async (req, res) => {
   const vendor = await prisma.vendor.findUnique({
     where: { slug: req.params.slug },
     include: { ...vendorInclude, socialLinks: true },
@@ -80,6 +86,7 @@ get('/vendors/:id', { summary: 'Vendor by id', params: z.object({ id }) }, async
 
 get('/products/related', {
   summary: 'Products in the same category',
+  ...cached,
   query: z.object({
     categoryId: id.optional(),
     excludeId: id.optional(),
@@ -99,6 +106,7 @@ get('/products/related', {
 
 get('/products/vendor/:vendorId', {
   summary: "A vendor's public products (paginated)",
+  ...cached,
   params: z.object({ vendorId: id }),
   query: z.object(pageQuery),
 }, async (req, res) => {
@@ -126,7 +134,7 @@ const productListQuery = z.object({
   sort: z.enum(Object.keys(SORTS)).optional().catch(undefined),
 })
 
-get('/products', { summary: 'Search and filter public products', query: productListQuery }, async (req, res) => {
+get('/products', { summary: 'Search and filter public products', ...cached, query: productListQuery }, async (req, res) => {
   const q = req.query
   const { take, skip, page, limit } = paginate(q, 12)
   const term = q.search || q.q

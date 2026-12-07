@@ -10,23 +10,28 @@ const { createRouter } = require('../lib/router')
 const { z } = require('../lib/validation')
 const { HttpError } = require('../lib/errors')
 const { mapAuthUser } = require('../lib/mappers')
-const { sendVerificationEmail } = require('../lib/mailer')
+const { sendVerificationEmail, sendPasswordResetEmail } = require('../lib/mailer')
 const { limiters } = require('../middleware/security')
-const { authUserInclude, setAuthCookie, clearAuthCookie, requireUser } = require('../middleware/auth')
+const { authUserInclude, setAuthCookie, clearAuthCookie, requireUser, requestLang } = require('../middleware/auth')
 
-const { router, get, post } = createRouter({ tag: 'Auth' })
+const { router, get, post, put, patch } = createRouter({ tag: 'Auth' })
 
 const API_BASE = env.API_URL || `http://localhost:${env.PORT}`
 const FRONTEND = env.CORS_ORIGINS?.[0] || 'http://localhost:5173'
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000
+const RESET_TTL_MS = 60 * 60 * 1000
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12)
 
 const email = z.string().trim().toLowerCase().email('Enter a valid email address')
+const newPassword = z.string().min(8, 'Password must be at least 8 characters').max(128)
+
+// Only a SHA-256 hash of a reset token is stored, so a leaked row cannot reset a password.
+const hashToken = token => crypto.createHash('sha256').update(token).digest('hex')
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
   email,
-  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
+  password: newPassword,
 })
 
 const loginSchema = z.object({
@@ -52,7 +57,7 @@ post('/auth/register', {
         isVerified: false,
         emailVerificationToken: token,
         emailVerificationExpiry: new Date(Date.now() + VERIFICATION_TTL_MS),
-        profile: { create: { fullName: input.name, role: 'customer' } },
+        profile: { create: { fullName: input.name, role: 'customer', language: requestLang(req) } },
         customer: { create: {} },
       },
     })
@@ -60,7 +65,7 @@ post('/auth/register', {
     if (error?.code === 'P2002') throw new HttpError(409, conflictMessage)
     throw error
   }
-  sendVerificationEmail(input.email, input.name, token)
+  sendVerificationEmail(input.email, input.name, token, requestLang(req))
   res.status(201).json({
     message: 'Account created! Please check your email to verify your account.',
     email: input.email,
@@ -139,8 +144,107 @@ post('/auth/resend-verification', {
     where: { id: user.id },
     data: { emailVerificationToken: token, emailVerificationExpiry: new Date(Date.now() + VERIFICATION_TTL_MS) },
   })
-  sendVerificationEmail(req.body.email, user.profile?.fullName || '', token)
+  sendVerificationEmail(req.body.email, user.profile?.fullName || '', token, requestLang(req))
   res.json({ message: 'Verification email sent. Please check your inbox.' })
+})
+
+post('/auth/forgot-password', {
+  summary: 'Email a one-hour password reset link',
+  middleware: [limiters.auth],
+  body: z.object({ email }),
+}, async (req, res) => {
+  // Same answer whether or not the account exists.
+  const reply = { message: 'If an account exists for this email, we sent a link to reset the password.' }
+  const user = await prisma.user.findUnique({ where: { email: req.body.email }, include: { profile: true } })
+  if (!user) return res.json(reply)
+  const issuedAt = user.passwordResetExpiry ? user.passwordResetExpiry.getTime() - RESET_TTL_MS : 0
+  if (Date.now() - issuedAt < 60_000) return res.json(reply)
+
+  const token = crypto.randomBytes(32).toString('hex')
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordResetToken: hashToken(token), passwordResetExpiry: new Date(Date.now() + RESET_TTL_MS) },
+  })
+  sendPasswordResetEmail(user.email, user.profile?.fullName, token, requestLang(req))
+  res.json(reply)
+})
+
+post('/auth/reset-password', {
+  summary: 'Choose a new password with a reset link (signs out every device)',
+  middleware: [limiters.auth],
+  body: z.object({ token: z.string().regex(/^[a-f0-9]{64}$/, 'This reset link is invalid.'), password: newPassword }),
+}, async (req, res) => {
+  const user = await prisma.user.findFirst({
+    where: { passwordResetToken: hashToken(req.body.token), passwordResetExpiry: { gt: new Date() } },
+  })
+  if (!user) throw new HttpError(400, 'This reset link is invalid or has expired. Please request a new one.')
+  // Conditional on the token so two concurrent requests cannot both use it.
+  const { count } = await prisma.user.updateMany({
+    where: { id: user.id, passwordResetToken: user.passwordResetToken },
+    // Opening the emailed link proves the address, so the account counts as verified too.
+    data: {
+      passwordHash: await bcrypt.hash(req.body.password, 12),
+      passwordResetToken: null,
+      passwordResetExpiry: null,
+      isVerified: true,
+      tokenVersion: { increment: 1 },
+    },
+  })
+  if (!count) throw new HttpError(400, 'This reset link is invalid or has expired. Please request a new one.')
+  res.json({ message: 'Your password has been changed. You can sign in now.' })
+})
+
+// ─── Account ─────────────────────────────────────────────────────────────────
+
+const optionalText = max => z.string().trim().max(max).nullable().optional()
+
+patch('/me', {
+  summary: 'Update your name and phone',
+  auth: true,
+  middleware: requireUser,
+  body: z.object({
+    fullName: z.string().trim().min(2, 'Name must be at least 2 characters').max(100).optional(),
+    phone: optionalText(30),
+  }),
+}, async (req, res) => {
+  const { fullName, phone } = req.body
+  const profile = { fullName, phone: phone === undefined ? undefined : phone || null }
+  const user = await prisma.user.update({
+    where: { id: req.currentUser.id },
+    data: { profile: { upsert: { create: { ...profile, role: 'customer' }, update: profile } } },
+    include: authUserInclude,
+  })
+  res.json({ user: mapAuthUser(user) })
+})
+
+post('/me/password', {
+  summary: 'Change or set your password (signs out other devices)',
+  auth: true,
+  middleware: [limiters.auth, ...requireUser],
+  body: z.object({ currentPassword: z.string().max(128).optional(), newPassword }),
+}, async (req, res) => {
+  const user = req.currentUser
+  // Accounts made with Google/Facebook have no password yet and may set one directly.
+  if (user.passwordHash && !(req.body.currentPassword && await bcrypt.compare(req.body.currentPassword, user.passwordHash))) {
+    throw new HttpError(400, 'Your current password is not correct.')
+  }
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: await bcrypt.hash(req.body.newPassword, 12), tokenVersion: { increment: 1 } },
+  })
+  // Every other device is signed out; this one gets a fresh token.
+  setAuthCookie(res, updated)
+  res.json({ message: 'Password updated.' })
+})
+
+put('/me/language', {
+  summary: 'Save the language emails are sent in',
+  auth: true,
+  middleware: requireUser,
+  body: z.object({ language: z.enum(['en', 'ar']) }),
+}, async (req, res) => {
+  await prisma.profile.update({ where: { userId: req.currentUser.id }, data: { language: req.body.language } })
+  res.json({ language: req.body.language })
 })
 
 // ─── OAuth ───────────────────────────────────────────────────────────────────

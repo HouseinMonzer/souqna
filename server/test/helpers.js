@@ -23,7 +23,9 @@ process.env.JWT_SECRET = 'test-jwt-secret-that-is-at-least-32-characters'
 process.env.SESSION_SECRET = 'test-session-secret-that-is-at-least-32-chars'
 process.env.CLIENT_ORIGIN = 'http://allowed.test'
 process.env.SUPPORT_EMAIL = 'support@souqna.test'
+process.env.DISABLE_RATE_LIMIT = '1'
 delete process.env.UPLOADTHING_TOKEN
+delete process.env.GEMINI_API_KEY
 
 execFileSync('npx', ['prisma', 'migrate', 'deploy'], { cwd: ROOT, env: process.env, stdio: 'ignore' })
 

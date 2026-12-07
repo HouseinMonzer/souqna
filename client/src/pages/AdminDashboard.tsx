@@ -12,6 +12,7 @@ import {
   adminApi, type AdminSubscription, type AdminUser, type AuditLog, type Order, type Product, type SiteSettings, type Vendor,
 } from '../api/admin'
 import { useAsync } from '../hooks/useAsync'
+import { invalidateSiteSettings } from '../hooks/useSiteSettings'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { safeExternalUrl } from '../lib/utils'
 import type { OrderStatus } from '../types/database.types'
@@ -320,7 +321,9 @@ function SubscriptionsList() {
     {
       key: 'proof', header: t('admin.colProof'), cell: s => {
         const href = safeExternalUrl(s.payment_proof)
-        return href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline">{t('admin.viewProof')}</a> : <span className="text-fg-subtle">{t('admin.none')}</span>
+        if (href) return <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline">{t('admin.viewProof')}</a>
+        if (s.shipping_address) return <span className="block max-w-56 whitespace-pre-line text-sm" title={t('sub.address')}>{s.shipping_address}</span>
+        return <span className="text-fg-subtle">{t('admin.none')}</span>
       },
     },
     { key: 'status', header: t('admin.colStatus'), cell: s => <StatusBadge status={s.status} /> },
@@ -417,15 +420,21 @@ function SettingsForm() {
   const [saving, setSaving] = useState(false)
   useEffect(() => { if (data) setForm(data) }, [data])
   if (loading || !form) return error ? <ErrorState onRetry={reload} /> : <Skeleton className="h-64 rounded-lg" />
+  const set = (key: 'wishMoneyNumber' | 'omtNumber' | 'contactEmail' | 'contactPhone' | 'contactAddress') =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [key]: e.target.value })
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setSaving(true)
     try {
+      const text = (v: string | null) => v?.trim() || null
       await adminApi.updateSettings({
         siteName: form.siteName, currency: form.currency, commissionRate: Number(form.commissionRate),
-        autoApproveVendors: form.autoApproveVendors, maintenanceMode: form.maintenanceMode,
+        autoApproveVendors: form.autoApproveVendors, maintenanceMode: form.maintenanceMode, requireSubscription: form.requireSubscription,
+        wishMoneyNumber: text(form.wishMoneyNumber), omtNumber: text(form.omtNumber),
+        contactEmail: text(form.contactEmail), contactPhone: text(form.contactPhone), contactAddress: text(form.contactAddress),
       })
+      invalidateSiteSettings()
       toast({ title: t('admin.saved'), tone: 'success' })
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : t('common.loadError'), tone: 'danger' })
@@ -443,6 +452,22 @@ function SettingsForm() {
       </div>
       <Switch label={t('admin.autoApprove')} description={t('admin.autoApproveText')} checked={form.autoApproveVendors} onCheckedChange={v => setForm({ ...form, autoApproveVendors: v })} />
       <Switch label={t('admin.maintenance')} description={t('admin.maintenanceText')} checked={form.maintenanceMode} onCheckedChange={v => setForm({ ...form, maintenanceMode: v })} />
+      <Switch label={t('admin.requireSubscription')} description={t('admin.requireSubscriptionText')} checked={form.requireSubscription} onCheckedChange={v => setForm({ ...form, requireSubscription: v })} />
+      <fieldset className="grid gap-4 border-t border-border pt-5">
+        <legend className="pe-2 text-sm font-semibold">{t('admin.paymentDetails')}</legend>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField label={t('sub.wish')}><Input value={form.wishMoneyNumber ?? ''} onChange={set('wishMoneyNumber')} maxLength={40} dir="ltr" /></FormField>
+          <FormField label={t('sub.omt')}><Input value={form.omtNumber ?? ''} onChange={set('omtNumber')} maxLength={40} dir="ltr" /></FormField>
+        </div>
+      </fieldset>
+      <fieldset className="grid gap-4 border-t border-border pt-5">
+        <legend className="pe-2 text-sm font-semibold">{t('admin.contactDetails')}</legend>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField label={t('contact.email')}><Input type="email" value={form.contactEmail ?? ''} onChange={set('contactEmail')} maxLength={200} dir="ltr" /></FormField>
+          <FormField label={t('checkout.phone')}><Input type="tel" value={form.contactPhone ?? ''} onChange={set('contactPhone')} maxLength={40} dir="ltr" /></FormField>
+        </div>
+        <FormField label={t('admin.contactAddress')}><Textarea value={form.contactAddress ?? ''} onChange={set('contactAddress')} rows={2} maxLength={300} /></FormField>
+      </fieldset>
       <Button type="submit" className="w-fit" loading={saving}>{t('admin.saveSettings')}</Button>
     </form>
   )

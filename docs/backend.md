@@ -63,48 +63,38 @@ npm test
 Each test file creates its own database, applies the real migrations with
 `prisma migrate deploy`, and drops the database afterwards.
 
-## Database migrations — production runbook
+## Database migrations — deploying
 
-The original migration history did not match the live schema (production was
-built with `prisma db push`). It has been replaced by a baseline
-(`00000000000000_baseline`) that reproduces the schema as it was before the
-Phase 0 changes. The old migrations are kept in `docs/archive/migrations/`.
+The migration history matches production: `20260519110000_init` through
+`20261204030000_user_token_version` are already recorded there.
+`20261207000000_commerce_core` is the only new one. It:
 
-**One-time, before deploying this version** (run against production with
-`DATABASE_URL` / `DIRECT_URL` set):
+- converts money columns to `DECIMAL(12,2)` (rounded to cents),
+- moves reviews from customer to user ownership, keeping every review and its text,
+- copies each customer's saved address/city into the new address book, then drops those columns,
+- adds order idempotency and status history, wishlist, addresses, notifications,
+  `Vendor.listingsHidden`, subscription reminders and trigram search indexes.
+
+Before the first deploy of this version, back up the database (Neon: create a
+branch or confirm point-in-time restore). Then deploy as usual; the start or
+build command runs:
 
 ```bash
-# 1. Back up first (Neon: create a branch or confirm point-in-time restore).
-# 2. Confirm production matches the baseline. This must print only an empty
-#    script (or "-- This is an empty migration."); resolve any differences first:
-git show ebe6933:prisma/schema.prisma > /tmp/baseline.prisma
-npx prisma migrate diff --from-url "$DIRECT_URL" --to-schema-datamodel /tmp/baseline.prisma --script
-# 3. If a _prisma_migrations table exists from the old history, clear the stale rows:
-#    DELETE FROM "_prisma_migrations" WHERE migration_name IN
-#      ('20260519110000_init', '20260526193000_native_auth');
-# 4. Record the baseline as already applied:
-npx prisma migrate resolve --applied 00000000000000_baseline
-# 5. Apply the new migrations (drop clerkId, Phase 1):
 npx prisma migrate deploy
 ```
 
-Render must also have `JWT_SECRET`, `SESSION_SECRET` (32+ characters each),
+The API host needs `JWT_SECRET`, `SESSION_SECRET` (32+ characters each),
 `CLIENT_ORIGIN`, `API_URL` and `SMTP_HOST` (+ `SMTP_USER`/`SMTP_PASS`): the
 server refuses to start in production without them.
 
-Then deploy the code. Order matters: the Phase 1 code expects the new tables
-and `DECIMAL` columns.
+- **Railway:** `railway.json` already runs `prisma migrate deploy` before
+  `node server/index.js` and checks `/api/health`.
+- **Render:** Build Command `npm ci && npx prisma migrate deploy`,
+  Start Command `node server/index.js`, Health Check Path `/api/ready`.
+  On the free plan the service sleeps after 15 idle minutes, and the hourly
+  subscription job only runs while it is awake.
 
-**From then on**, every deploy runs `npx prisma migrate deploy` before the new
-code starts. On Render (Settings), once the baseline is in place:
-
-- **Build Command:** `npm ci && npx prisma migrate deploy`
-  (Pre-Deploy Command is paid-plan only; running it in the build works on every plan.)
-- **Start Command:** `node server/index.js`
-- **Health Check Path:** `/api/ready`
-
-On the free plan the service sleeps after 15 idle minutes: the first request
-then takes up to a minute, and the hourly subscription job only runs while it
-is awake. Use a paid instance for production.
+To fix ratings left over from old seed data: `node scripts/recompute-ratings.js`
+(dry run) then `--apply`.
 
 Never run `prisma db push` or `migrate reset` against production.

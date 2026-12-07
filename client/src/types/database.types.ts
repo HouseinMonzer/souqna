@@ -14,6 +14,7 @@ export interface Profile {
   full_name: string | null
   avatar_url: string | null
   phone: string | null
+  language?: 'en' | 'ar' | null
   created_at: string
   updated_at: string
 }
@@ -92,6 +93,8 @@ export interface Category {
   image_url: string | null
   sort_order: number
   is_active: boolean
+  /** Visible products in the category (public category list only). */
+  product_count?: number
   created_at: string
 }
 
@@ -175,7 +178,7 @@ export interface ProductCard {
   featured: boolean
   primary_image: string | null
   vendor: Pick<Vendor, 'id' | 'store_name' | 'slug'>
-  category: Pick<Category, 'id' | 'name'> | null
+  category: Pick<Category, 'id' | 'name'> & { slug?: string } | null
 }
 
 export interface Order {
@@ -232,6 +235,8 @@ export interface AuthUser {
   id: string
   email: string
   isVerified: boolean
+  /** False for Google/Facebook accounts that never set a password. */
+  hasPassword?: boolean
   profile: Profile
   vendor?: Vendor | null
   customer?: Customer | null
@@ -256,6 +261,8 @@ export interface VendorSubscription {
   end_date: string | null
   payment_proof: string | null
   admin_note: string | null
+  /** Where to collect a cash payment. */
+  shipping_address?: string | null
   created_at: string
   updated_at: string
   vendor?: { store_name: string; slug: string; logo_url: string | null } | null

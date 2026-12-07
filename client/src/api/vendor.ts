@@ -17,7 +17,7 @@ export interface ProductInput {
   description?: string | null
   price: number
   comparePrice?: number | null
-  category?: string | null
+  categoryId?: string | null
   stock?: number
   imageUrl?: string | null
   status?: 'draft' | 'active' | 'inactive'
@@ -49,6 +49,8 @@ export const vendorApi = {
   setItemStatus: (itemId: string, status: OrderStatus, trackingNumber?: string) =>
     apiFetch(`/api/vendor/orders/${itemId}/status`, json('PATCH', { status, ...(trackingNumber ? { trackingNumber } : {}) })),
   createProduct: (body: ProductInput) => apiFetch<{ data: Product }>('/api/vendor/products', json('POST', body)).then(r => r.data),
+  aiDescription: (body: { name: string; category?: string | null; notes?: string | null; lang?: 'en' | 'ar' }) =>
+    apiFetch<{ description: string }>('/api/vendor/products/ai-description', json('POST', body)),
   updateProduct: (id: string, body: Partial<ProductInput>) => apiFetch<{ data: Product }>(`/api/vendor/products/${id}`, json('PUT', body)).then(r => r.data),
   deleteProduct: (id: string) => apiFetch(`/api/vendor/products/${id}`, json('DELETE')),
   uploadImage: (imageData: string, folder = 'products') =>

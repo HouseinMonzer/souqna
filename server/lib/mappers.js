@@ -10,6 +10,7 @@ function mapProfile(profile) {
     full_name: profile.fullName,
     avatar_url: profile.avatarUrl,
     phone: profile.phone,
+    language: profile.language ?? null,
     created_at: profile.createdAt,
     updated_at: profile.updatedAt,
   }
@@ -53,7 +54,7 @@ function mapVendor(vendor) {
     rating: vendor.rating,
     total_reviews: vendor.totalReviews || vendor.vendorSummary?.reviews || 0,
     total_sales: vendor.totalSales,
-    products_count: vendor.productsCount,
+    products_count: vendor._count?.products ?? vendor.productsCount,
     joined_at: vendor.joinedAt,
     updated_at: vendor.updatedAt,
     profiles: vendor.user?.profile ? mapProfile(vendor.user.profile) : null,
@@ -72,6 +73,7 @@ function mapAuthUser(user) {
     id: user.id,
     email: user.email,
     isVerified: user.isVerified ?? true,
+    hasPassword: Boolean(user.passwordHash),
     profile: mapProfile(user.profile),
     vendor: mapVendor(user.vendor),
     customer: mapCustomer(user.customer),
@@ -90,6 +92,7 @@ function mapSubscription(sub) {
     start_date: sub.startDate,
     end_date: sub.endDate,
     payment_proof: sub.paymentProof,
+    shipping_address: sub.shippingAddress ?? null,
     admin_note: sub.adminNote,
     created_at: sub.createdAt,
     updated_at: sub.updatedAt,
@@ -106,6 +109,7 @@ function mapCategory(category) {
     image_url: category.imageUrl,
     sort_order: category.sortOrder,
     is_active: category.isActive,
+    ...(category._count ? { product_count: category._count.products } : {}),
     created_at: category.createdAt,
   }
 }

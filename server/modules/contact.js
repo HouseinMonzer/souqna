@@ -4,6 +4,7 @@ const { z } = require('../lib/validation')
 const { HttpError } = require('../lib/errors')
 const { sanitizeText } = require('../lib/sanitize')
 const { sendContactMessage } = require('../lib/mailer')
+const { getSettings } = require('../lib/settings')
 const { limiters } = require('../middleware/security')
 
 const { router, post } = createRouter({ tag: 'Contact' })
@@ -18,9 +19,11 @@ post('/contact', {
     message: z.string().trim().min(10, 'Message must be at least 10 characters').max(5000),
   }),
 }, async (req, res) => {
-  if (!env.SUPPORT_EMAIL) throw new HttpError(503, 'The contact form is not available right now. Please email us instead.')
+  // The contact email set in the admin settings wins over the SUPPORT_EMAIL default.
+  const to = (await getSettings()).contactEmail || env.SUPPORT_EMAIL
+  if (!to) throw new HttpError(503, 'The contact form is not available right now. Please email us instead.')
   const { name, email, subject, message } = req.body
-  await sendContactMessage(env.SUPPORT_EMAIL, {
+  await sendContactMessage(to, {
     name: sanitizeText(name),
     email,
     subject: subject ? sanitizeText(subject) : undefined,

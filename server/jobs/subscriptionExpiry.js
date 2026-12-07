@@ -3,6 +3,7 @@ const { logger } = require('../lib/logger')
 const { notify } = require('../lib/notify')
 const { sendSubscriptionExpiring, sendSubscriptionExpired } = require('../lib/mailer')
 const { hasOtherActivePlan } = require('../modules/subscriptions')
+const { clearPublicCache } = require('../lib/publicCache')
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const REMINDER_WINDOW_MS = 7 * DAY_MS
@@ -32,7 +33,7 @@ async function runSubscriptionJob({ now = new Date() } = {}) {
           type: 'subscription.ended',
           title: 'Your subscription has expired',
           body: 'Your products are hidden until you renew.',
-          link: '/subscription',
+          link: '/subscribe',
         })
         return true
       }
@@ -59,11 +60,12 @@ async function runSubscriptionJob({ now = new Date() } = {}) {
       type: 'subscription.expiring',
       title: 'Your subscription ends soon',
       body: `It ends on ${sub.endDate.toDateString()}. Renew to keep your products visible.`,
-      link: '/subscription',
+      link: '/subscribe',
     })
     sendSubscriptionExpiring(sub.vendor.user.email, { storeName: sub.vendor.storeName, endDate: sub.endDate })
   }
 
+  if (expired) clearPublicCache()
   return { expired, reminded }
 }
 

@@ -16,6 +16,9 @@ export class ApiError extends Error {
 export async function apiFetch<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
   if (!headers.has('Content-Type') && options.body) headers.set('Content-Type', 'application/json')
+  // Lets the API write emails to this person in the language they use the site in.
+  const lang = typeof document !== 'undefined' ? document.documentElement.lang : ''
+  if (lang && !headers.has('X-Lang')) headers.set('X-Lang', lang.slice(0, 2))
 
   let response: Response
   try {

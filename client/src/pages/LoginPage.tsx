@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useTranslation } from 'react-i18next'
 import { Button, FormField, Input } from '../components/ui'
 import { AuthShell } from '../components/auth/AuthShell'
-import { OrDivider, SocialButtons } from '../components/auth/SocialButtons'
+import { SocialButtons } from '../components/auth/SocialButtons'
 import { PasswordInput } from '../components/auth/PasswordInput'
 import { useAuthStore } from '../store/authStore'
 import { ApiError, apiFetch } from '../lib/api'
@@ -92,8 +92,10 @@ export default function LoginPage() {
   return (
     <AuthShell title={t('auth.loginTitle')} subtitle={t('auth.loginSubtitle')}>
       <SocialButtons />
-      <OrDivider />
       <form onSubmit={submit} className="grid gap-4" noValidate>
+        {params.get('reset') === '1' && !error && (
+          <p role="status" className="rounded-md bg-success-soft px-4 py-3 text-sm font-medium text-success">{t('auth.resetDone')}</p>
+        )}
         {error && (
           <div role="alert" className="grid gap-2 rounded-md bg-danger-soft px-4 py-3 text-sm text-danger">
             <span className="font-medium">{error}</span>
@@ -111,6 +113,9 @@ export default function LoginPage() {
         <FormField label={t('auth.password')} error={fieldErrors.password}>
           <PasswordInput autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} />
         </FormField>
+        <Link to="/forgot-password" className="-mt-2 justify-self-end text-sm font-medium text-primary hover:underline">
+          {t('auth.forgotPassword')}
+        </Link>
         <Button type="submit" size="lg" loading={submitting}>{t('auth.loginButton')}</Button>
       </form>
       <p className="text-center text-sm text-fg-muted">

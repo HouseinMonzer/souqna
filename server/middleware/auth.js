@@ -21,8 +21,27 @@ const cookieOptions = {
   path: '/',
 }
 
+// tv is the user's tokenVersion: changing or resetting the password bumps it,
+// which signs out every other device.
 function signAuthToken(user) {
-  return jwt.sign({ userId: user.id, email: user.email }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN })
+  return jwt.sign({ userId: user.id, email: user.email, tv: user.tokenVersion ?? 0 }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN })
+}
+
+const LANGS = ['en', 'ar']
+
+// The client sends the language it is showing in an X-Lang header.
+function requestLang(req) {
+  const value = String(req.get('x-lang') || '').slice(0, 2).toLowerCase()
+  return LANGS.includes(value) ? value : null
+}
+
+// Saved on the profile so emails to this person, even ones someone else
+// triggers, are written in their language.
+function syncLanguage(req, user) {
+  const lang = requestLang(req)
+  if (!lang || !user.profile || user.profile.language === lang) return
+  user.profile.language = lang
+  prisma.profile.update({ where: { id: user.profile.id }, data: { language: lang } }).catch(() => {})
 }
 
 function setAuthCookie(res, user) {
@@ -58,6 +77,11 @@ async function loadUser(req, res, next) {
     ? await prisma.user.findUnique({ where: { id: req.auth.userId }, include: authUserInclude })
     : null
   if (!user) return res.status(401).json({ message: 'Unauthorized' })
+  if ((req.auth.tv ?? 0) !== user.tokenVersion) {
+    clearAuthCookie(res)
+    return res.status(401).json({ message: 'Your password was changed. Please sign in again.' })
+  }
+  syncLanguage(req, user)
   req.currentUser = user
   return next()
 }
@@ -86,6 +110,8 @@ const requireVendorOrAdmin = [...requireUser, (req, res, next) => {
 
 module.exports = {
   AUTH_COOKIE,
+  LANGS,
+  requestLang,
   authUserInclude,
   setAuthCookie,
   clearAuthCookie,

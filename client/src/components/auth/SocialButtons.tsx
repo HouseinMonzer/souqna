@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { FacebookIcon } from '../icons/SocialIcons'
+import { useSiteSettings } from '../../hooks/useSiteSettings'
 
 const API_URL = import.meta.env.VITE_API_URL || ''
 
@@ -14,22 +15,32 @@ function GoogleMark() {
   )
 }
 
+/** Sign-in buttons for the providers the API has configured, followed by an "or" divider. Renders nothing when none are. */
 export function SocialButtons() {
   const { t } = useTranslation()
+  const providers = useSiteSettings()?.authProviders
+  if (!providers?.google && !providers?.facebook) return null
   const base = 'flex h-11 items-center justify-center gap-2.5 rounded-md border text-sm font-semibold transition-colors'
   return (
-    <div className="grid gap-2.5">
-      <a href={`${API_URL}/api/auth/google`} className={`${base} border-border-strong bg-surface text-fg hover:bg-surface-muted`}>
-        <GoogleMark />{t('auth.google')}
-      </a>
-      <a href={`${API_URL}/api/auth/facebook`} className={`${base} border-transparent bg-[#1877F2] text-white hover:bg-[#166fe5]`}>
-        <FacebookIcon size={18} />{t('auth.facebook')}
-      </a>
-    </div>
+    <>
+      <div className="grid gap-2.5">
+        {providers.google && (
+          <a href={`${API_URL}/api/auth/google`} className={`${base} border-border-strong bg-surface text-fg hover:bg-surface-muted`}>
+            <GoogleMark />{t('auth.google')}
+          </a>
+        )}
+        {providers.facebook && (
+          <a href={`${API_URL}/api/auth/facebook`} className={`${base} border-transparent bg-[#1877F2] text-white hover:bg-[#166fe5]`}>
+            <FacebookIcon size={18} />{t('auth.facebook')}
+          </a>
+        )}
+      </div>
+      <OrDivider />
+    </>
   )
 }
 
-export function OrDivider() {
+function OrDivider() {
   const { t } = useTranslation()
   return (
     <div className="flex items-center gap-3 text-xs text-fg-subtle">

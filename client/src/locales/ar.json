@@ -327,7 +327,23 @@
     "verified": "تم تأكيد البريد",
     "verifyFailed": "الرابط غير صالح أو منتهي الصلاحية",
     "verifyFailedText": "اطلب رابطًا جديدًا من صفحة تسجيل الدخول.",
-    "signingIn": "جارٍ تسجيل دخولك…"
+    "signingIn": "جارٍ تسجيل دخولك…",
+    "forgotPassword": "نسيت كلمة المرور؟",
+    "forgotTitle": "إعادة تعيين كلمة المرور",
+    "forgotSubtitle": "أدخل بريد حسابك وسنرسل لك رابط إعادة التعيين.",
+    "forgotButton": "إرسال الرابط",
+    "forgotSentTitle": "تحقق من بريدك",
+    "forgotSentText": "إذا كان هناك حساب مرتبط بـ {{email}}، فقد أرسلنا رابط إعادة التعيين. تنتهي صلاحيته خلال ساعة.",
+    "resetTitle": "اختر كلمة مرور جديدة",
+    "resetSubtitle": "سيتم تسجيل خروجك من الأجهزة الأخرى.",
+    "resetButton": "تحديث كلمة المرور",
+    "resetInvalidTitle": "الرابط غير صالح",
+    "resetInvalidText": "رابط إعادة التعيين غير مكتمل أو تالف. اطلب رابطاً جديداً.",
+    "resetRequestNew": "طلب رابط جديد",
+    "resetDone": "تم تحديث كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.",
+    "newPassword": "كلمة المرور الجديدة",
+    "confirmPassword": "تأكيد كلمة المرور",
+    "passwordMismatch": "كلمتا المرور غير متطابقتين"
   },
   "ui": {
     "close": "إغلاق",
@@ -451,7 +467,17 @@
     "unread_two": "إشعاران غير مقروءين",
     "unread_few": "{{count}} غير مقروءة",
     "unread_many": "{{count}} غير مقروء",
-    "unread_other": "{{count}} غير مقروء"
+    "unread_other": "{{count}} غير مقروء",
+    "profile": "الملف الشخصي",
+    "details": "معلوماتك",
+    "saveChanges": "حفظ التغييرات",
+    "changePassword": "تغيير كلمة المرور",
+    "setPassword": "تعيين كلمة مرور",
+    "changePasswordHint": "تغيير كلمة المرور يسجّل خروجك من جميع الأجهزة الأخرى.",
+    "setPasswordHint": "سجّلت باستخدام Google أو Facebook. أضف كلمة مرور لتتمكن من الدخول ببريدك أيضاً.",
+    "currentPassword": "كلمة المرور الحالية",
+    "passwordUpdated": "تم تحديث كلمة المرور",
+    "passwordUpdatedHint": "تم تسجيل الخروج من الأجهزة الأخرى."
   },
   "status": {
     "pending": "قيد الانتظار",
@@ -553,7 +579,11 @@
     "setupText": "عرّف الزبائن بنفسك. يمكنك التعديل لاحقًا.",
     "setupButton": "إنشاء متجري",
     "storeCategory": "ماذا تبيع؟",
-    "handleHint": "اسم مستخدم مثل @yourshop أو رابط كامل"
+    "handleHint": "اسم مستخدم مثل @yourshop أو رابط كامل",
+    "noCategory": "بدون فئة",
+    "writeWithAi": "اكتب بالذكاء الاصطناعي",
+    "aiHint": "أضف بعض الملاحظات ثم دع الذكاء الاصطناعي يكتب الوصف. راجعه قبل الحفظ.",
+    "aiNeedsName": "أدخل اسم المنتج أولاً"
   },
   "sub": {
     "title": "اشتراك البائع",
@@ -616,7 +646,9 @@
     "channels": "طرق أخرى للتواصل",
     "emailUs": "البريد",
     "whatsapp": "واتساب",
-    "orderHelp": "بخصوص طلب؟ اذكر رقم الطلب لنساعدك أسرع."
+    "orderHelp": "بخصوص طلب؟ اذكر رقم الطلب لنساعدك أسرع.",
+    "callUs": "اتصل بنا",
+    "visitUs": "زورونا"
   },
   "legal": {
     "privacy": "سياسة الخصوصية",
@@ -704,6 +736,31 @@
     "role_admin": "مدير",
     "role_vendor": "بائع",
     "role_customer": "زبون",
-    "vendorStats": "{{products}} منتج · {{orders}} طلب"
+    "vendorStats": "{{products}} منتج · {{orders}} طلب",
+    "requireSubscription": "اشتراط الاشتراك لعرض المنتجات",
+    "requireSubscriptionText": "لا يمكن للبائعين بدون خطة فعّالة إضافة منتجات جديدة.",
+    "paymentDetails": "تفاصيل دفع الاشتراك",
+    "contactDetails": "معلومات التواصل العامة",
+    "contactAddress": "العنوان"
+  },
+  "categoryNames": {
+    "food": "طعام",
+    "food-beverage": "طعام ومشروبات",
+    "crafts-gifts": "حِرف وهدايا",
+    "fashion": "أزياء",
+    "lebanese-sweets": "حلويات لبنانية",
+    "traditional-clothing": "ملابس تقليدية",
+    "spices-food": "بهارات ومأكولات",
+    "handicrafts": "حِرف يدوية",
+    "olive-products": "منتجات الزيتون",
+    "electronics": "إلكترونيات",
+    "home-garden": "المنزل والحديقة"
+  },
+  "maintenance": {
+    "title": "سنعود قريباً",
+    "text": "نقوم بتحسين سوقنا. يُرجى العودة بعد قليل.",
+    "adminLogin": "دخول المشرفين",
+    "banner": "وضع الصيانة مفعّل — الموقع ظاهر للمشرفين فقط.",
+    "manage": "الإعدادات"
   }
 }

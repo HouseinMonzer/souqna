@@ -12,6 +12,7 @@ import { SectionHeader } from '../components/commerce/SectionHeader'
 import { ErrorState } from '../components/commerce/ErrorState'
 import { catalog } from '../api/catalog'
 import { useAsync } from '../hooks/useAsync'
+import { useCategoryName } from '../lib/categories'
 import { usePageTitle } from '../hooks/usePageTitle'
 
 // Icon by keyword in the category slug; categories are created by vendors, so
@@ -92,7 +93,9 @@ function TrustStrip() {
 
 function Categories() {
   const { t } = useTranslation()
-  const { data, loading } = useAsync(signal => catalog.categories(signal), [])
+  const categoryLabel = useCategoryName()
+  const { data: all, loading } = useAsync(signal => catalog.categories(signal), [])
+  const data = all?.filter(category => category.product_count !== 0)
   if (!loading && !data?.length) return null
   return (
     <Container className="grid gap-5 py-10">
@@ -109,7 +112,7 @@ function Categories() {
                     className="flex h-full flex-col items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-5 text-center transition-[border-color,box-shadow] hover:border-primary hover:shadow-sm"
                   >
                     <span className="flex size-11 items-center justify-center rounded-full bg-accent-soft text-accent-soft-fg"><Icon aria-hidden className="size-5" /></span>
-                    <span className="text-sm font-medium leading-tight">{category.name}</span>
+                    <span className="text-sm font-medium leading-tight">{categoryLabel(category)}</span>
                   </Link>
                 </li>
               )

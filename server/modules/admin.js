@@ -9,6 +9,8 @@ const { writeAudit } = require('../lib/audit')
 const { sanitizeText, sanitizeOrNull } = require('../lib/sanitize')
 const { mapOrder, mapProduct, mapProfile, mapSubscription, mapVendor } = require('../lib/mappers')
 const { requireAdmin } = require('../middleware/auth')
+const { clearSettingsCache } = require('../lib/settings')
+const { sendVendorStatusEmail, sendSubscriptionStatusEmail } = require('../lib/mailer')
 const { PLAN_DAYS, subscriptionInclude, hasOtherActivePlan } = require('./subscriptions')
 
 const { router, get, patch, put } = createRouter({ tag: 'Admin' })
@@ -19,6 +21,7 @@ const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delive
 const SUBSCRIPTION_STATUSES = ['pending_payment', 'active', 'expired', 'cancelled']
 const DAY_MS = 24 * 60 * 60 * 1000
 const admin = { auth: true, middleware: requireAdmin }
+const contactField = max => z.string().trim().max(max).nullable().optional()
 
 get('/admin/analytics', { summary: 'Dashboard metrics', ...admin }, async (_req, res) => {
   const now = new Date()
@@ -141,6 +144,8 @@ patch('/admin/vendors/:id/status', {
   body: z.object({ status: z.enum(VENDOR_STATUSES), reason: z.string().max(1000).optional().nullable() }),
 }, async (req, res) => {
   const { status, reason } = req.body
+  const before = await prisma.vendor.findUnique({ where: { id: req.params.id }, select: { status: true } })
+  if (!before) throw notFound('Vendor not found')
   const vendor = await prisma.$transaction(async tx => {
     const updated = await tx.vendor.update({
       where: { id: req.params.id },
@@ -160,6 +165,9 @@ patch('/admin/vendors/:id/status', {
     targetName: vendor.storeName,
     details: reason ? { reason } : undefined,
   })
+  if (before.status !== status && vendor.user?.email) {
+    sendVendorStatusEmail(vendor.user.email, { storeName: vendor.storeName, status, reason })
+  }
   res.json({ data: mapVendor(vendor) })
 })
 
@@ -430,13 +438,21 @@ patch('/admin/settings', {
     commissionRate: z.number().min(0).max(100).optional(),
     autoApproveVendors: z.boolean().optional(),
     maintenanceMode: z.boolean().optional(),
+    requireSubscription: z.boolean().optional(),
+    wishMoneyNumber: contactField(40),
+    omtNumber: contactField(40),
+    contactEmail: z.string().trim().toLowerCase().email().max(200).nullable().optional().or(z.literal('').transform(() => null)),
+    contactPhone: contactField(40),
+    contactAddress: contactField(300),
   }),
 }, async (req, res) => {
+  const data = Object.fromEntries(Object.entries(req.body).map(([k, v]) => [k, typeof v === 'string' ? sanitizeOrNull(v) : v]))
   const settings = await prisma.siteSettings.upsert({
     where: { id: 'singleton' },
-    update: req.body,
-    create: { id: 'singleton', ...req.body },
+    update: data,
+    create: { id: 'singleton', ...data },
   })
+  clearSettingsCache()
   await writeAudit(req, { action: 'SETTINGS_UPDATED', targetType: 'settings', targetId: 'singleton', targetName: 'Site Settings', details: req.body })
   res.json({ data: settings })
 })
@@ -464,19 +480,28 @@ patch('/admin/subscriptions/:id', {
   body: z.object({ status: z.enum(SUBSCRIPTION_STATUSES), adminNote: z.string().max(1000).optional().nullable() }),
 }, async (req, res) => {
   const { status, adminNote } = req.body
+  const emails = []
   const sub = await prisma.$transaction(async tx => {
-    const existing = await tx.vendorSubscription.findUnique({ where: { id: req.params.id }, include: { vendor: true } })
+    const existing = await tx.vendorSubscription.findUnique({ where: { id: req.params.id }, include: { vendor: { include: { user: true } } } })
     if (!existing) throw notFound('Subscription not found')
     const now = new Date()
     const activating = status === 'active' && existing.status !== 'active'
+    // A renewal starts when the vendor's current paid period ends.
+    const current = activating
+      ? await tx.vendorSubscription.findFirst({
+        where: { vendorId: existing.vendorId, status: 'active', id: { not: existing.id }, endDate: { gt: now } },
+        orderBy: { endDate: 'desc' },
+      })
+      : null
+    const startDate = current?.endDate || now
     const updated = await tx.vendorSubscription.update({
       where: { id: existing.id },
       data: {
         status,
         adminNote: adminNote === undefined ? existing.adminNote : sanitizeOrNull(adminNote),
         ...(activating ? {
-          startDate: now,
-          endDate: existing.endDate && existing.endDate > now ? existing.endDate : new Date(now.getTime() + PLAN_DAYS[existing.plan] * DAY_MS),
+          startDate,
+          endDate: new Date(startDate.getTime() + PLAN_DAYS[existing.plan] * DAY_MS),
           reminderSentAt: null,
         } : {}),
       },
@@ -485,13 +510,19 @@ patch('/admin/subscriptions/:id', {
 
     if (activating) {
       await tx.vendor.update({ where: { id: existing.vendorId }, data: { listingsHidden: false } })
-      await notify(tx, existing.vendor.userId, { type: 'subscription.active', title: 'Your subscription is active', link: '/subscription' })
+      await notify(tx, existing.vendor.userId, { type: 'subscription.active', title: 'Your subscription is active', link: '/subscribe' })
     } else if (existing.status === 'active' && status !== 'active' && !await hasOtherActivePlan(tx, existing.vendorId, existing.id)) {
       await tx.vendor.update({ where: { id: existing.vendorId }, data: { listingsHidden: true } })
-      await notify(tx, existing.vendor.userId, { type: 'subscription.ended', title: 'Your subscription has ended', body: 'Your products are hidden until you renew.', link: '/subscription' })
+      await notify(tx, existing.vendor.userId, { type: 'subscription.ended', title: 'Your subscription has ended', body: 'Your products are hidden until you renew.', link: '/subscribe' })
+    }
+    if (existing.status !== status && existing.vendor.user?.email) {
+      emails.push([existing.vendor.user.email, {
+        storeName: existing.vendor.storeName, status, plan: existing.plan, endDate: updated.endDate, note: adminNote,
+      }])
     }
     return updated
   })
+  for (const [to, data] of emails) sendSubscriptionStatusEmail(to, data)
   if (SUBSCRIPTION_AUDIT[status]) {
     await writeAudit(req, { action: SUBSCRIPTION_AUDIT[status], targetType: 'subscription', targetId: sub.id, targetName: sub.vendor?.storeName || sub.id, details: { status } })
   }

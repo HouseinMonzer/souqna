@@ -6,11 +6,11 @@ import { Badge, Button, EmptyState, FormField, Skeleton, Textarea, formatPrice }
 import { Container } from '../components/layout/Container'
 import { ImageDrop } from '../components/commerce/ImageDrop'
 import { apiFetch } from '../lib/api'
-import { config } from '../lib/config'
 import { cn } from '../lib/utils'
 import { useAsync } from '../hooks/useAsync'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { useAuthStore } from '../store/authStore'
+import { useSiteSettings } from '../hooks/useSiteSettings'
 import { vendorApi } from '../api/vendor'
 import { SUBSCRIPTION_PRICES, type SubscriptionPlan } from '../types/database.types'
 
@@ -20,6 +20,8 @@ export default function SubscriptionPage() {
   const { t, i18n } = useTranslation()
   usePageTitle(t('sub.title'))
   const isVendor = Boolean(useAuthStore(s => s.user?.vendor))
+  const settings = useSiteSettings()
+  const prices = settings?.subscriptionPrices ?? SUBSCRIPTION_PRICES
   const current = useAsync(signal => (isVendor ? vendorApi.subscription(signal) : Promise.resolve(null)), [isVendor])
   const [plan, setPlan] = useState<SubscriptionPlan>('annual')
   const [method, setMethod] = useState<Method>('wish_money')
@@ -43,9 +45,9 @@ export default function SubscriptionPage() {
     )
   }
 
-  const savings = Math.round(100 - (SUBSCRIPTION_PRICES.annual / (SUBSCRIPTION_PRICES.monthly * 12)) * 100)
-  const amount = formatPrice(SUBSCRIPTION_PRICES[plan])
-  const transferTarget = method === 'wish_money' ? config.paymentWishNumber : method === 'omt' ? config.paymentOmtDetails : null
+  const savings = Math.round(100 - (prices.annual / (prices.monthly * 12)) * 100)
+  const amount = formatPrice(prices[plan])
+  const transferTarget = method === 'wish_money' ? settings?.wishMoneyNumber : method === 'omt' ? settings?.omtNumber : null
   const methods: { id: Method; label: string; icon: typeof Wallet }[] = [
     { id: 'wish_money', label: t('sub.wish'), icon: Wallet },
     { id: 'omt', label: t('sub.omt'), icon: Smartphone },
@@ -103,7 +105,7 @@ export default function SubscriptionPage() {
               <button key={id} type="button" aria-pressed={plan === id} onClick={() => setPlan(id)} className={option(plan === id)}>
                 {id === 'annual' && <Badge tone="accent" appearance="solid" size="sm" className="absolute end-3 top-3">{t('sub.save', { percent: savings })}</Badge>}
                 <span className="font-semibold">{t(`sub.${id}`)}</span>
-                <span><bdi className="text-2xl font-bold tabular-nums">{formatPrice(SUBSCRIPTION_PRICES[id])}</bdi> <span className="text-sm text-fg-muted">{t(id === 'monthly' ? 'sub.perMonth' : 'sub.perYear')}</span></span>
+                <span><bdi className="text-2xl font-bold tabular-nums">{formatPrice(prices[id])}</bdi> <span className="text-sm text-fg-muted">{t(id === 'monthly' ? 'sub.perMonth' : 'sub.perYear')}</span></span>
                 {plan === id && <Check aria-hidden className="absolute bottom-3 end-3 size-5 text-primary" />}
               </button>
             ))}

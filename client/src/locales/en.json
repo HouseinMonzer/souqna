@@ -311,7 +311,23 @@
     "verified": "Email verified",
     "verifyFailed": "This link is invalid or has expired",
     "verifyFailedText": "Request a new link from the sign-in page.",
-    "signingIn": "Signing you in…"
+    "signingIn": "Signing you in…",
+    "forgotPassword": "Forgot password?",
+    "forgotTitle": "Reset your password",
+    "forgotSubtitle": "Enter your account email and we'll send you a reset link.",
+    "forgotButton": "Send reset link",
+    "forgotSentTitle": "Check your inbox",
+    "forgotSentText": "If an account exists for {{email}}, a reset link is on its way. It expires in 1 hour.",
+    "resetTitle": "Choose a new password",
+    "resetSubtitle": "You will be signed out of other devices.",
+    "resetButton": "Update password",
+    "resetInvalidTitle": "Link not valid",
+    "resetInvalidText": "This reset link is broken or incomplete. Request a new one.",
+    "resetRequestNew": "Request a new link",
+    "resetDone": "Password updated. Sign in with your new password.",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm password",
+    "passwordMismatch": "Passwords don't match"
   },
   "ui": {
     "close": "Close",
@@ -419,7 +435,17 @@
     "noNotificationsText": "Order updates and messages from shops appear here.",
     "markAllRead": "Mark all as read",
     "unread_one": "{{count}} unread",
-    "unread_other": "{{count}} unread"
+    "unread_other": "{{count}} unread",
+    "profile": "Profile",
+    "details": "Your details",
+    "saveChanges": "Save changes",
+    "changePassword": "Change password",
+    "setPassword": "Set a password",
+    "changePasswordHint": "Changing your password signs you out on every other device.",
+    "setPasswordHint": "You signed up with Google or Facebook. Add a password to sign in with your email too.",
+    "currentPassword": "Current password",
+    "passwordUpdated": "Password updated",
+    "passwordUpdatedHint": "Other devices have been signed out."
   },
   "status": {
     "pending": "Pending",
@@ -521,7 +547,11 @@
     "setupText": "Tell customers who you are. You can change this later.",
     "setupButton": "Create my shop",
     "storeCategory": "What do you sell?",
-    "handleHint": "A handle like @yourshop or a full link"
+    "handleHint": "A handle like @yourshop or a full link",
+    "noCategory": "No category",
+    "writeWithAi": "Write with AI",
+    "aiHint": "Add a few notes, then let AI draft the description. Review it before saving.",
+    "aiNeedsName": "Enter the product name first"
   },
   "sub": {
     "title": "Vendor subscription",
@@ -584,7 +614,9 @@
     "channels": "Other ways to reach us",
     "emailUs": "Email",
     "whatsapp": "WhatsApp",
-    "orderHelp": "About an order? Include your order number so we can help faster."
+    "orderHelp": "About an order? Include your order number so we can help faster.",
+    "callUs": "Call us",
+    "visitUs": "Visit us"
   },
   "legal": {
     "privacy": "Privacy policy",
@@ -672,6 +704,31 @@
     "role_admin": "Admin",
     "role_vendor": "Vendor",
     "role_customer": "Customer",
-    "vendorStats": "{{products}} products · {{orders}} orders"
+    "vendorStats": "{{products}} products · {{orders}} orders",
+    "requireSubscription": "Require a subscription to list products",
+    "requireSubscriptionText": "Vendors without an active plan cannot add new products.",
+    "paymentDetails": "Subscription payment details",
+    "contactDetails": "Public contact details",
+    "contactAddress": "Address"
+  },
+  "categoryNames": {
+    "food": "Food",
+    "food-beverage": "Food & Beverage",
+    "crafts-gifts": "Crafts & Gifts",
+    "fashion": "Fashion",
+    "lebanese-sweets": "Lebanese Sweets",
+    "traditional-clothing": "Traditional Clothing",
+    "spices-food": "Spices & Food",
+    "handicrafts": "Handicrafts",
+    "olive-products": "Olive Products",
+    "electronics": "Electronics",
+    "home-garden": "Home & Garden"
+  },
+  "maintenance": {
+    "title": "We'll be right back",
+    "text": "SouQna is getting some upgrades. Please check back shortly.",
+    "adminLogin": "Admin sign in",
+    "banner": "Maintenance mode is on — only admins can see the site.",
+    "manage": "Settings"
   }
 }

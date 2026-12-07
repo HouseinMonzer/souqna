@@ -12,6 +12,7 @@ import { WishlistButton } from '../components/commerce/WishlistButton'
 import { ErrorState } from '../components/commerce/ErrorState'
 import { catalog, reviews as reviewsApi, type ReviewPage } from '../api/catalog'
 import { useAsync } from '../hooks/useAsync'
+import { useCategoryName } from '../lib/categories'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { useCartStore } from '../store/cartStore'
 import { useAuthStore } from '../store/authStore'
@@ -165,6 +166,7 @@ function ProductSkeleton() {
 export default function ProductPage() {
   const { slug = '' } = useParams()
   const { t } = useTranslation()
+  const categoryLabel = useCategoryName()
   const navigate = useNavigate()
   const addItem = useCartStore(s => s.addItem)
   const { data: product, loading, error, reload } = useAsync(signal => catalog.product(slug, signal), [slug])
@@ -229,7 +231,7 @@ export default function ProductPage() {
         <Breadcrumbs items={[
           { label: t('product.home'), to: '/' },
           { label: t('product.shop'), to: '/shop' },
-          ...(product.category ? [{ label: product.category.name, to: `/shop?category=${product.category.id}` }] : []),
+          ...(product.category ? [{ label: categoryLabel(product.category), to: `/shop?category=${product.category.id}` }] : []),
           { label: product.name },
         ]} />
 

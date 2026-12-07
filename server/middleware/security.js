@@ -13,6 +13,7 @@ const limiter = (limit, message) => rateLimit({
   limit,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  skip: () => env.RATE_LIMIT_OFF,
   message: { message },
 })
 
@@ -22,6 +23,7 @@ const limiters = {
   order: limiter(20, 'Too many orders submitted. Please slow down.'),
   upload: limiter(30, 'Upload rate limit exceeded.'),
   write: limiter(60, 'Too many requests, please slow down.'),
+  ai: limiter(10, 'Too many AI requests. Please wait a minute.'),
 }
 
 function applySecurity(app) {

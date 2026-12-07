@@ -1,17 +1,19 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheckBig, Mail, MessageCircle } from 'lucide-react'
+import { CircleCheckBig, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
 import { Button, FormField, Input, Textarea } from '../components/ui'
 import { Container } from '../components/layout/Container'
 import { apiFetch } from '../lib/api'
 import { config } from '../lib/config'
 import { useAuthStore } from '../store/authStore'
+import { useSiteSettings } from '../hooks/useSiteSettings'
 import { usePageTitle } from '../hooks/usePageTitle'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function ContactPage() {
   const { t } = useTranslation()
+  const settings = useSiteSettings()
   usePageTitle(t('contact.title'))
   const user = useAuthStore(s => s.user)
   const blank = { name: user?.profile?.full_name ?? '', email: user?.email ?? '', subject: '', message: '' }
@@ -42,7 +44,11 @@ export default function ContactPage() {
     }
   }
 
+  const email = settings?.contactEmail ?? config.supportEmail
+  const phone = settings?.contactPhone ?? null
+  const address = settings?.contactAddress ?? null
   const whatsapp = config.supportWhatsapp?.replace(/\D/g, '')
+  const card = 'flex items-center gap-3 rounded-lg border border-border bg-surface p-4'
 
   return (
     <Container className="grid gap-10 py-10 lg:grid-cols-[1fr_20rem]">
@@ -73,20 +79,32 @@ export default function ContactPage() {
           </form>
         )}
       </div>
-      {(config.supportEmail || whatsapp) && (
+      {(email || phone || address || whatsapp) && (
         <aside className="grid content-start gap-3">
           <h2 className="font-sans text-base font-semibold">{t('contact.channels')}</h2>
-          {config.supportEmail && (
-            <a href={`mailto:${config.supportEmail}`} className="flex items-center gap-3 rounded-lg border border-border bg-surface p-4 hover:border-border-strong">
+          {email && (
+            <a href={`mailto:${email}`} className={`${card} hover:border-border-strong`}>
               <Mail aria-hidden className="size-5 text-fg-subtle" />
-              <span className="grid"><span className="text-xs text-fg-muted">{t('contact.emailUs')}</span><span className="font-medium" dir="ltr">{config.supportEmail}</span></span>
+              <span className="grid min-w-0"><span className="text-xs text-fg-muted">{t('contact.emailUs')}</span><span className="truncate font-medium" dir="ltr">{email}</span></span>
+            </a>
+          )}
+          {phone && (
+            <a href={`tel:${phone.replace(/[^\d+]/g, '')}`} className={`${card} hover:border-border-strong`}>
+              <Phone aria-hidden className="size-5 text-fg-subtle" />
+              <span className="grid"><span className="text-xs text-fg-muted">{t('contact.callUs')}</span><bdi className="font-medium">{phone}</bdi></span>
             </a>
           )}
           {whatsapp && (
-            <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-lg border border-border bg-surface p-4 hover:border-border-strong">
+            <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer" className={`${card} hover:border-border-strong`}>
               <MessageCircle aria-hidden className="size-5 text-fg-subtle" />
               <span className="grid"><span className="text-xs text-fg-muted">{t('contact.whatsapp')}</span><bdi className="font-medium">{config.supportWhatsapp}</bdi></span>
             </a>
+          )}
+          {address && (
+            <div className={card}>
+              <MapPin aria-hidden className="size-5 shrink-0 text-fg-subtle" />
+              <span className="grid"><span className="text-xs text-fg-muted">{t('contact.visitUs')}</span><span className="whitespace-pre-line font-medium">{address}</span></span>
+            </div>
           )}
         </aside>
       )}

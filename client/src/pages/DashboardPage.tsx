@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
-  AlertTriangle, CircleDollarSign, Clock, ExternalLink, EyeOff, ImageOff, Package, Pencil, Plus, ShoppingCart, Star, Store, Trash2,
+  AlertTriangle, CircleDollarSign, Sparkles, Clock, ExternalLink, EyeOff, ImageOff, Package, Pencil, Plus, ShoppingCart, Star, Store, Trash2,
 } from 'lucide-react'
 import {
   Badge, Button, DataTable, Dialog, DialogClose, DialogContent, DialogFooter, EmptyState, FormField, IconButton, Input, Select, Skeleton,
@@ -16,6 +16,10 @@ import { vendorApi, type ProductInput, type VendorMe, type VendorOrderItem } fro
 import { useAsync } from '../hooks/useAsync'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { useAuthStore } from '../store/authStore'
+import { useSiteSettings } from '../hooks/useSiteSettings'
+import { useCategoryName } from '../lib/categories'
+import { catalog } from '../api/catalog'
+import { ApiError } from '../lib/api'
 import { cn } from '../lib/utils'
 import type { OrderStatus, Product } from '../types/database.types'
 
@@ -130,18 +134,23 @@ function Kpi({ icon: Icon, label, value, tone = 'brand' }: { icon: typeof Packag
 
 // ─── Products ────────────────────────────────────────────────────────────────
 
-const emptyProduct = { name: '', description: '', price: '', comparePrice: '', stock: '0', category: '', imageUrl: '', status: 'active' as ProductInput['status'] }
+const emptyProduct = { name: '', description: '', price: '', comparePrice: '', stock: '0', categoryId: '', imageUrl: '', status: 'active' as ProductInput['status'] }
 
 function ProductDialog({ product, open, onOpenChange, onSaved }: { product: Product | null; open: boolean; onOpenChange: (open: boolean) => void; onSaved: () => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [form, setForm] = useState(() => product ? {
     name: product.name, description: product.description ?? '', price: String(product.price), comparePrice: product.compare_price ? String(product.compare_price) : '',
-    stock: String(product.stock), category: product.category?.name ?? '', imageUrl: product.primary_image ?? '',
+    stock: String(product.stock), categoryId: product.category?.id ?? product.category_id ?? '', imageUrl: product.primary_image ?? '',
     status: (product.status === 'deleted' ? 'inactive' : product.status) as ProductInput['status'],
   } : emptyProduct)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
+  const [needsSubscription, setNeedsSubscription] = useState(false)
+  const [writing, setWriting] = useState(false)
+  const settings = useSiteSettings()
+  const categoryLabel = useCategoryName()
+  const categories = useAsync(signal => catalog.categories(signal), [])
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm(f => ({ ...f, [key]: event.target.value }))
 
   const submit = async (event: FormEvent) => {
@@ -158,7 +167,7 @@ function ProductDialog({ product, open, onOpenChange, onSaved }: { product: Prod
     setFormError('')
     const body: ProductInput = {
       name: form.name.trim(), description: form.description || null, price, comparePrice: compare, stock: Number(form.stock) || 0,
-      category: form.category.trim() || null, imageUrl: form.imageUrl || null, status: form.status,
+      categoryId: form.categoryId || null, imageUrl: form.imageUrl || null, status: form.status,
     }
     try {
       if (product) await vendorApi.updateProduct(product.id, body)
@@ -166,9 +175,29 @@ function ProductDialog({ product, open, onOpenChange, onSaved }: { product: Prod
       toast({ title: t('dash.productSaved'), tone: 'success' })
       onSaved()
     } catch (err) {
+      setNeedsSubscription(err instanceof ApiError && Boolean(err.body?.needsSubscription))
       setFormError(err instanceof Error ? err.message : t('common.loadError'))
     } finally {
       setSaving(false)
+    }
+  }
+
+  const writeWithAi = async () => {
+    if (form.name.trim().length < 2) return setErrors(e => ({ ...e, name: t('dash.aiNeedsName') }))
+    setWriting(true)
+    setFormError('')
+    try {
+      const category = categories.data?.find(c => c.id === form.categoryId)
+      const { description } = await vendorApi.aiDescription({
+        name: form.name.trim(), category: category ? categoryLabel(category) : null,
+        notes: form.description.trim() || null, lang: i18n.language.startsWith('ar') ? 'ar' : 'en',
+      })
+      setForm(f => ({ ...f, description }))
+    } catch (err) {
+      setNeedsSubscription(err instanceof ApiError && Boolean(err.body?.needsSubscription))
+      setFormError(err instanceof Error ? err.message : t('common.loadError'))
+    } finally {
+      setWriting(false)
     }
   }
 
@@ -176,7 +205,12 @@ function ProductDialog({ product, open, onOpenChange, onSaved }: { product: Prod
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg" title={product ? t('dash.editProduct') : t('dash.addProduct')}>
         <form onSubmit={submit} className="grid gap-4" noValidate>
-          {formError && <p role="alert" className="rounded-md bg-danger-soft px-4 py-3 text-sm font-medium text-danger">{formError}</p>}
+          {formError && (
+            <p role="alert" className="rounded-md bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
+              {formError}
+              {needsSubscription && <> <Link to="/subscribe" className="underline">{t('dash.subscribe')}</Link></>}
+            </p>
+          )}
           <div className="grid gap-5 sm:grid-cols-[12rem_1fr]">
             <ImageDrop label={t('dash.image')} value={form.imageUrl || null} onFile={async dataUrl => {
               const url = await vendorApi.uploadImage(dataUrl)
@@ -196,10 +230,24 @@ function ProductDialog({ product, open, onOpenChange, onSaved }: { product: Prod
                   </Select>
                 </FormField>
               </div>
-              <FormField label={t('dash.category')}><Input value={form.category} onChange={set('category')} placeholder={t('dash.categoryPlaceholder')} /></FormField>
+              <FormField label={t('dash.category')}>
+                <Select value={form.categoryId} onChange={set('categoryId')} disabled={categories.loading}>
+                  <option value="">{t('dash.noCategory')}</option>
+                  {categories.data?.map(category => <option key={category.id} value={category.id}>{categoryLabel(category)}</option>)}
+                </Select>
+              </FormField>
             </div>
           </div>
-          <FormField label={t('dash.description')}><Textarea value={form.description} onChange={set('description')} rows={4} maxLength={5000} /></FormField>
+          <div className="grid gap-2">
+            <FormField label={t('dash.description')} hint={settings?.aiDescriptions ? t('dash.aiHint') : undefined}>
+              <Textarea value={form.description} onChange={set('description')} rows={4} maxLength={5000} />
+            </FormField>
+            {settings?.aiDescriptions && (
+              <Button type="button" variant="outline" size="sm" className="justify-self-start" startIcon={<Sparkles />} loading={writing} onClick={writeWithAi}>
+                {t('dash.writeWithAi')}
+              </Button>
+            )}
+          </div>
           <DialogFooter>
             <DialogClose asChild><Button variant="outline">{t('common.cancel')}</Button></DialogClose>
             <Button type="submit" loading={saving}>{t('common.save')}</Button>

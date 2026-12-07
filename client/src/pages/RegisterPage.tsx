@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Trans, useTranslation } from 'react-i18next'
 import { Button, FormField, Input } from '../components/ui'
 import { AuthShell } from '../components/auth/AuthShell'
-import { OrDivider, SocialButtons } from '../components/auth/SocialButtons'
+import { SocialButtons } from '../components/auth/SocialButtons'
 import { PasswordInput, PasswordStrength } from '../components/auth/PasswordInput'
 import { useAuthStore } from '../store/authStore'
 import { postLoginPath } from '../lib/authRedirect'
@@ -57,7 +57,6 @@ export default function RegisterPage() {
   return (
     <AuthShell title={t('auth.registerTitle')} subtitle={t('auth.registerSubtitle')}>
       <SocialButtons />
-      <OrDivider />
       <form onSubmit={submit} className="grid gap-4" noValidate>
         {error && <p role="alert" className="rounded-md bg-danger-soft px-4 py-3 text-sm font-medium text-danger">{error}</p>}
         <FormField label={t('auth.fullName')} error={shown('name')}>

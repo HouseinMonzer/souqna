@@ -10,6 +10,8 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
   DISABLE_JOBS: z.enum(['true', 'false']).optional(),
+  // Turns rate limits off outside production (local end-to-end scripts).
+  DISABLE_RATE_LIMIT: z.enum(['1', 'true', '0', 'false']).optional(),
   DATABASE_URL: z.string().url(),
   JWT_SECRET: z.string().min(32).optional(),
   JWT_EXPIRES_IN: z.string().default('7d'),
@@ -19,6 +21,11 @@ const schema = z.object({
   CLIENT_URL: z.string().url().optional(),
   SMTP_HOST: optional,
   SUPPORT_EMAIL: z.string().email().optional(),
+  // Older name for SUPPORT_EMAIL, still read so existing deployments keep working.
+  ADMIN_EMAIL: z.string().email().optional(),
+  GEMINI_API_KEY: optional,
+  GEMINI_MODEL: optional,
+  SITE_URL: z.string().url().optional(),
   UPLOADTHING_TOKEN: optional,
   GOOGLE_CLIENT_ID: optional,
   GOOGLE_CLIENT_SECRET: optional,
@@ -56,6 +63,8 @@ if (!IS_PROD && !env.JWT_SECRET) {
 module.exports = {
   ...env,
   IS_PROD,
+  SUPPORT_EMAIL: env.SUPPORT_EMAIL || env.ADMIN_EMAIL,
+  RATE_LIMIT_OFF: !IS_PROD && ['1', 'true'].includes(env.DISABLE_RATE_LIMIT),
   JWT_SECRET: env.JWT_SECRET || 'souqna-dev-jwt-secret-change-me-0000000000',
   SESSION_SECRET: env.SESSION_SECRET || 'souqna-dev-session-secret-change-me-00000000',
   CORS_ORIGINS: env.CLIENT_ORIGIN ? env.CLIENT_ORIGIN.split(',').map(o => o.trim()).filter(Boolean) : null,
